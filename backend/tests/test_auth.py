@@ -339,6 +339,46 @@ def test_project_queries_hide_unassigned_project(client, db_session, frozen_cloc
     assert hidden.json() == missing.json()
 
 
+def test_project_query_requires_org_role_and_active_organization(
+    client, db_session, frozen_clock
+):
+    user, organization, assigned = create_user(db_session, email="org-projects@ejemplo.test")
+    other_organization = Organizacion(
+        nombre="Otra organización",
+        activo=True,
+        autoriza_ia_externa=False,
+    )
+    db_session.add(other_organization)
+    db_session.flush()
+    outside_project = Proyecto(
+        nombre="Asignado sin rol",
+        descripcion="La asignación no debe suplir el rol organizacional",
+        activo=True,
+        id_organizacion=other_organization.id,
+    )
+    db_session.add(outside_project)
+    db_session.flush()
+    db_session.add(UsuarioProyecto(id_usuario=user.id, id_proyecto=outside_project.id))
+    db_session.commit()
+
+    assert login(client, user.email, "ClaveDePrueba-Larga-123").status_code == 200
+    visible = client.get("/api/proyectos")
+    assert visible.status_code == 200
+    assert [project["id"] for project in visible.json()] == [str(assigned.id)]
+    assert client.get(f"/api/proyectos/{outside_project.id}").status_code == 404
+
+    organization.activo = False
+    db_session.commit()
+
+    inactive_list = client.get("/api/proyectos")
+    hidden_inactive_project = client.get(f"/api/proyectos/{assigned.id}")
+    missing_project = client.get("/api/proyectos/00000000-0000-0000-0000-000000000001")
+    assert inactive_list.status_code == 200
+    assert inactive_list.json() == []
+    assert hidden_inactive_project.status_code == missing_project.status_code == 404
+    assert hidden_inactive_project.json() == missing_project.json()
+
+
 def test_disallowed_origin_is_rejected(client):
     response = client.post(
         "/api/auth/logout",
