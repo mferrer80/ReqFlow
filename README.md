@@ -1,6 +1,7 @@
 # ReqFlow IA
 
 ReqFlow IA centraliza solicitudes de soporte, errores y mejoras de distintos proyectos. Su MVP inicial se enfoca en el rol Analista. Esta primera etapa prepara la estructura técnica del proyecto; todavía no incluye funcionalidades de negocio, autenticación ni integración con IA.
+Para la 2da etapa queda implementar creacion de tarea en JIRA
 
 ## Stack inicial
 
