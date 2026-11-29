@@ -228,6 +228,7 @@ describe("flujo de autenticación", () => {
     renderApp("/");
     expect(await screen.findByRole("heading", { name: "Cambiar contraseña" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Proyecto" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/api/proyectos"))).toBe(false);
 
     fireEvent.change(screen.getByLabelText(/Nueva contraseña/), {
@@ -249,6 +250,35 @@ describe("flujo de autenticación", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "La contraseña debe tener al menos 12 caracteres.",
     );
+  });
+
+  it("tras cambiar la contraseña temporal vuelve a consultar /me y entra al shell", async () => {
+    let meCalls = 0;
+    const fetchMock = setFetchHandler(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/auth/me")) {
+        meCalls += 1;
+        return jsonResponse(200, meCalls === 1 ? temporaryPayload : authPayload);
+      }
+      if (url.endsWith("/api/auth/cambiar-password")) return jsonResponse(204);
+      if (url.endsWith("/api/proyectos")) return jsonResponse(200, authorizedProjects);
+      throw new Error("Ruta inesperada en la prueba.");
+    });
+
+    renderApp("/");
+    expect(await screen.findByRole("heading", { name: "Cambiar contraseña" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Nueva contraseña/), {
+      target: { value: "UnaClaveNueva-Distinta-456" },
+    });
+    fireEvent.change(screen.getByLabelText(/Repetir contraseña/), {
+      target: { value: "UnaClaveNueva-Distinta-456" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar contraseña" }));
+
+    expect(await screen.findByRole("heading", { name: "Proyecto autorizado" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Proyecto" })).toBeInTheDocument();
+    expect(meCalls).toBe(2);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/api/proyectos"))).toBe(true);
   });
 
   it("redirige una ruta protegida al login y vuelve a la ruta interna luego de autenticarse", async () => {
