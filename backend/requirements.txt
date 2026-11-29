@@ -3,5 +3,6 @@ uvicorn[standard]==0.34.2
 SQLAlchemy==2.0.40
 psycopg[binary]==3.2.6
 alembic==1.15.2
+argon2-cffi==25.1.0
 pytest==8.3.5
 httpx==0.28.1
