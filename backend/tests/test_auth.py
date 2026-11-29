@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.auth.crypto import hash_password, hash_session_token, new_session_token
 from app.auth.limiter import AddressRateLimiter
 from app.core.clock import clock
+from app.core.config import settings
 from app.models.auth import (
     IntentoAcceso,
     Organizacion,
@@ -120,6 +121,13 @@ def test_login_sets_http_only_cookie_and_me_returns_user(client, db_session, fro
     assert created == frozen_clock.current
     assert client.get("/api/auth/me").json() == response.json()
 
+    first_token = client.cookies[COOKIE_NAME]
+    second_login = login(client, user.email, "ClaveDePrueba-Larga-123")
+    assert second_login.status_code == 200
+    if client.cookies[COOKIE_NAME] == first_token:
+        pytest.fail("Cada login exitoso debe emitir un token nuevo.")
+    assert len(db_session.scalars(select(Sesion).where(Sesion.id_usuario == user.id)).all()) == 2
+
 
 def user_role_org_id(db: Session, user_id):
     return db.scalar(select(UsuarioRol.id_organizacion).where(UsuarioRol.id_usuario == user_id))
@@ -192,6 +200,25 @@ def test_backoff_sequence_and_cooldown_do_not_check_password(
         frozen_clock.advance(timedelta(seconds=expected))
 
 
+def test_failure_counter_resets_after_configured_quiet_window(
+    client, db_session, frozen_clock
+):
+    email = "ventana@ejemplo.test"
+    for _ in range(3):
+        assert login(client, email, "wrong").status_code == 401
+
+    attempt = db_session.get(IntentoAcceso, email)
+    assert attempt.fallos_consecutivos == 3
+    assert attempt.proximo_intento_permitido is not None
+
+    frozen_clock.advance(timedelta(minutes=settings.login_failures_window_minutes + 1))
+    assert login(client, email, "wrong").status_code == 401
+
+    reset_attempt = db_session.get(IntentoAcceso, email)
+    assert reset_attempt.fallos_consecutivos == 1
+    assert reset_attempt.proximo_intento_permitido is None
+
+
 def test_ip_limit_does_not_change_email_failure_counter(client, db_session):
     client.app.state.login_limiter = AddressRateLimiter(limit=2)
     for _ in range(2):
@@ -225,6 +252,30 @@ def test_session_expires_by_idle_and_absolute_limits(
 
     assert response.status_code == 401
     assert response.json()["codigo"] == "SESION_VENCIDA"
+
+
+def test_session_activity_is_written_at_most_once_per_minute(
+    client, db_session, frozen_clock
+):
+    user, _, _ = create_user(db_session, email="actividad@ejemplo.test")
+    assert login(client, user.email, "ClaveDePrueba-Larga-123").status_code == 200
+    session = db_session.scalar(select(Sesion).where(Sesion.id_usuario == user.id))
+
+    frozen_clock.advance(timedelta(seconds=30))
+    assert client.get("/api/auth/me").status_code == 200
+    db_session.refresh(session)
+    activity = session.ultima_actividad
+    if activity.tzinfo is None:
+        activity = activity.replace(tzinfo=timezone.utc)
+    assert activity == frozen_clock.current - timedelta(seconds=30)
+
+    frozen_clock.advance(timedelta(seconds=31))
+    assert client.get("/api/auth/me").status_code == 200
+    db_session.refresh(session)
+    activity = session.ultima_actividad
+    if activity.tzinfo is None:
+        activity = activity.replace(tzinfo=timezone.utc)
+    assert activity == frozen_clock.current
 
 
 def test_temporary_password_gate_and_change_rotates_session(client, db_session, frozen_clock):
@@ -315,6 +366,11 @@ def test_temporary_password_gate_and_change_rotates_session(client, db_session, 
         revoked_at = revoked_at.replace(tzinfo=timezone.utc)
     assert revoked_at == frozen_clock.current
     assert client.get("/api/proyectos").status_code == 200
+    stale_session = client.get(
+        "/api/auth/me",
+        headers={"Cookie": f"{COOKIE_NAME}={second_token}"},
+    )
+    assert stale_session.status_code == 401
 
 
 def test_project_queries_hide_unassigned_project(client, db_session, frozen_clock):
@@ -426,6 +482,7 @@ def test_logout_without_session_is_idempotent(client):
 def test_logout_revokes_the_session_and_clears_the_cookie(client, db_session):
     user, _, _ = create_user(db_session, email="logout@ejemplo.test")
     assert login(client, user.email, "ClaveDePrueba-Larga-123").status_code == 200
+    revoked_token = client.cookies[COOKIE_NAME]
     session = db_session.scalar(select(Sesion).where(Sesion.id_usuario == user.id))
 
     response = client.post("/api/auth/logout", headers={"Origin": ALLOWED_ORIGIN})
@@ -435,6 +492,11 @@ def test_logout_revokes_the_session_and_clears_the_cookie(client, db_session):
     assert "max-age=0" in response.headers["set-cookie"].lower()
     db_session.refresh(session)
     assert session.revocada_en is not None
+    reused_cookie = client.get(
+        "/api/auth/me",
+        headers={"Cookie": f"{COOKIE_NAME}={revoked_token}"},
+    )
+    assert reused_cookie.status_code == 401
     assert client.post("/api/auth/logout", headers={"Origin": ALLOWED_ORIGIN}).status_code == 204
 
 
@@ -449,6 +511,26 @@ def test_seed_is_idempotent_and_project_3_is_not_assigned_to_a(db_session, froze
     }
     seed_data(db_session, passwords, now=frozen_clock.current)
     db_session.commit()
+
+    def snapshot_seed_tables():
+        snapshot = []
+        for model in (Organizacion, Rol, Usuario, Proyecto, UsuarioRol, UsuarioProyecto):
+            records = []
+            for row in db_session.execute(select(model.__table__)).all():
+                key = tuple(
+                    row._mapping[column.name]
+                    for column in model.__table__.primary_key.columns
+                )
+                values = tuple(
+                    row._mapping[column.name]
+                    for column in model.__table__.columns
+                )
+                records.append((key, values))
+            records.sort(key=lambda item: tuple(str(part) for part in item[0]))
+            snapshot.append((model.__tablename__, tuple(records)))
+        return tuple(snapshot)
+
+    first_snapshot = snapshot_seed_tables()
     first_counts = {
         model.__tablename__: db_session.scalar(select(func.count()).select_from(model))
         for model in (Organizacion, Rol, Usuario, Proyecto, UsuarioRol, UsuarioProyecto)
@@ -456,14 +538,44 @@ def test_seed_is_idempotent_and_project_3_is_not_assigned_to_a(db_session, froze
 
     seed_data(db_session, passwords, now=frozen_clock.current + timedelta(hours=1))
     db_session.commit()
+    second_snapshot = snapshot_seed_tables()
     second_counts = {
         model.__tablename__: db_session.scalar(select(func.count()).select_from(model))
         for model in (Organizacion, Rol, Usuario, Proyecto, UsuarioRol, UsuarioProyecto)
     }
 
     assert first_counts == second_counts
+    if first_snapshot != second_snapshot:
+        pytest.fail("La segunda ejecución del seed modificó las filas existentes.")
     analyst_a = db_session.scalar(select(Usuario).where(Usuario.email == "analista.a@ejemplo.test"))
     analyst_b = db_session.scalar(select(Usuario).where(Usuario.email == "analista.b@ejemplo.test"))
     project_3 = db_session.scalar(select(Proyecto).where(Proyecto.nombre == "Proyecto 3"))
     assert db_session.get(UsuarioProyecto, (analyst_a.id, project_3.id)) is None
     assert db_session.get(UsuarioProyecto, (analyst_b.id, project_3.id)) is not None
+
+
+def test_seeded_analyst_a_sees_only_projects_one_and_two(
+    client, db_session, frozen_clock
+):
+    from app.scripts.seed import seed_data
+
+    passwords = {
+        "analista_a": "seed-a-test-password",
+        "analista_b": "seed-b-test-password",
+        "analista_inactivo": "seed-inactive-test-password",
+        "analista_temporal": "seed-temporary-test-password",
+    }
+    seed_data(db_session, passwords, now=frozen_clock.current)
+    db_session.commit()
+    analyst_a = db_session.scalar(select(Usuario).where(Usuario.email == "analista.a@ejemplo.test"))
+    project_3 = db_session.scalar(select(Proyecto).where(Proyecto.nombre == "Proyecto 3"))
+
+    assert login(client, analyst_a.email, passwords["analista_a"]).status_code == 200
+    listed = client.get("/api/proyectos")
+    assert listed.status_code == 200
+    assert {project["nombre"] for project in listed.json()} == {"Proyecto 1", "Proyecto 2"}
+
+    hidden = client.get(f"/api/proyectos/{project_3.id}")
+    missing = client.get("/api/proyectos/00000000-0000-0000-0000-000000000001")
+    assert hidden.status_code == missing.status_code == 404
+    assert hidden.json() == missing.json()

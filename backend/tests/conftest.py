@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-for key, value in {
+os.environ.update({
     "DATABASE_URL": "sqlite://",
     "PASSWORD_MIN_LENGTH": "12",
     "SESSION_IDLE_MINUTES": "30",
@@ -20,8 +20,7 @@ for key, value in {
     "ALLOWED_ORIGINS": "http://localhost:5173",
     "TRUSTED_PROXIES": "",
     "SESSION_COOKIE_SECURE": "false",
-}.items():
-    os.environ.setdefault(key, value)
+})
 
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_db  # noqa: E402
