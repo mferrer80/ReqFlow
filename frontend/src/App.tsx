@@ -1,29 +1,58 @@
-import { AppBar, Box, Container, Paper, Toolbar, Typography } from "@mui/material";
+import { Navigate, Route, Routes, useLocation } from "react-router";
+
+import { AuthProvider, useAuth } from "./auth/AuthContext";
+import { safeInternalRedirect } from "./auth/navigation";
+import { AuthenticatedShell } from "./components/AuthenticatedShell";
+import { LoadingScreen } from "./components/LoadingScreen";
+import { LoginPage } from "./pages/LoginPage";
+import { TemporaryPasswordPage } from "./pages/TemporaryPasswordPage";
+
+function AppRoutes() {
+  const { status } = useAuth();
+  const location = useLocation();
+
+  if (status === "loading") return <LoadingScreen />;
+
+  if (status === "anonymous") {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="*"
+          element={<Navigate to="/login" replace state={{ from: location }} />}
+        />
+      </Routes>
+    );
+  }
+
+  if (status === "passwordChangeRequired") {
+    return (
+      <Routes>
+        <Route path="/cambiar-password" element={<TemporaryPasswordPage />} />
+        <Route path="*" element={<Navigate to="/cambiar-password" replace />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <Routes>
+      <Route path="/login" element={<AuthenticatedLoginRedirect />} />
+      <Route path="/cambiar-password" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<AuthenticatedShell />} />
+    </Routes>
+  );
+}
+
+function AuthenticatedLoginRedirect() {
+  const location = useLocation();
+  const state = location.state as { from?: unknown } | null;
+  return <Navigate to={safeInternalRedirect(state?.from)} replace />;
+}
 
 export default function App() {
   return (
-    <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
-      <AppBar position="static" color="inherit" elevation={0}>
-        <Toolbar>
-          <Typography variant="h6" component="span" color="primary" fontWeight={700}>
-            ReqFlow IA
-          </Typography>
-        </Toolbar>
-      </AppBar>
-      <Container maxWidth="md" sx={{ py: 8 }}>
-        <Paper variant="outlined" sx={{ p: { xs: 3, sm: 5 } }}>
-          <Typography variant="overline" color="primary">
-            Entorno inicial
-          </Typography>
-          <Typography variant="h4" component="h1" gutterBottom>
-            Base del proyecto lista
-          </Typography>
-          <Typography color="text.secondary">
-            La aplicación web de ReqFlow IA está preparada para iniciar el desarrollo del
-            MVP del rol Analista.
-          </Typography>
-        </Paper>
-      </Container>
-    </Box>
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
   );
 }

@@ -1,0 +1,144 @@
+export interface AuthUser {
+  id: string;
+  nombre: string;
+  apellido: string;
+  email: string;
+}
+
+export interface UserRole {
+  rol: string;
+  idOrganizacion: string;
+}
+
+export interface AuthPayload {
+  usuario: AuthUser;
+  roles: UserRole[];
+  debeCambiarPassword: boolean;
+}
+
+export interface Project {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+}
+
+interface ErrorPayload {
+  codigo?: string;
+  mensaje?: string;
+  esperaSegundos?: number;
+}
+
+export const NETWORK_ERROR_MESSAGE = "No se pudo conectar. Reintentá en unos segundos.";
+export const SESSION_EXPIRED_MESSAGE = "Tu sesión expiró. Iniciá sesión de nuevo.";
+export const AUTH_UNAUTHORIZED_EVENT = "reqflow:auth-unauthorized";
+export const AUTH_PASSWORD_CHANGE_EVENT = "reqflow:password-change-required";
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export class ApiNetworkError extends Error {
+  constructor() {
+    super(NETWORK_ERROR_MESSAGE);
+    this.name = "ApiNetworkError";
+  }
+}
+
+function readRetryAfter(response: Response, payload: ErrorPayload): number | undefined {
+  const headerValue = response.headers.get("Retry-After");
+  if (headerValue) {
+    const seconds = Number(headerValue);
+    if (Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds);
+
+    const retryAt = Date.parse(headerValue);
+    if (!Number.isNaN(retryAt)) {
+      return Math.max(1, Math.ceil((retryAt - Date.now()) / 1000));
+    }
+  }
+
+  return typeof payload.esperaSegundos === "number" && payload.esperaSegundos > 0
+    ? Math.ceil(payload.esperaSegundos)
+    : undefined;
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined) headers.set("Content-Type", "application/json");
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers,
+      credentials: "include",
+    });
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    throw new ApiNetworkError();
+  }
+
+  const payload = (response.status === 204
+    ? undefined
+    : await response.json().catch(() => undefined)) as ErrorPayload | undefined;
+
+  if (!response.ok) {
+    const error = new ApiError(
+      payload?.mensaje || "No se pudo completar la solicitud.",
+      response.status,
+      payload?.codigo || "ERROR_HTTP",
+      readRetryAfter(response, payload ?? {}),
+    );
+
+    if (response.status === 401 && path !== "/api/auth/login") {
+      window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
+    }
+    if (response.status === 403 && error.code === "CAMBIO_PASSWORD_REQUERIDO") {
+      window.dispatchEvent(new CustomEvent(AUTH_PASSWORD_CHANGE_EVENT));
+    }
+    throw error;
+  }
+
+  return payload as T;
+}
+
+export function login(email: string, password: string): Promise<AuthPayload> {
+  return request<AuthPayload>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function getMe(signal?: AbortSignal): Promise<AuthPayload> {
+  return request<AuthPayload>("/api/auth/me", { signal });
+}
+
+export function logout(): Promise<void> {
+  return request<void>("/api/auth/logout", { method: "POST" });
+}
+
+export function changePassword(
+  nuevaPassword: string,
+  confirmacion: string,
+): Promise<void> {
+  return request<void>("/api/auth/cambiar-password", {
+    method: "POST",
+    body: JSON.stringify({ nuevaPassword, confirmacion }),
+  });
+}
+
+export function getProjects(): Promise<Project[]> {
+  return request<Project[]>("/api/proyectos");
+}

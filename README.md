@@ -1,6 +1,6 @@
 # ReqFlow IA
 
-ReqFlow IA centraliza solicitudes de soporte, errores y mejoras de distintos proyectos. Su MVP inicial se enfoca en el rol Analista. Esta primera etapa prepara la estructura técnica del proyecto; todavía no incluye funcionalidades de negocio, autenticación ni integración con IA.
+ReqFlow IA centraliza solicitudes de soporte, errores y mejoras de distintos proyectos. El backend implementa la autenticación, las sesiones, el cambio obligatorio de contraseña temporal y la autorización de proyectos. Las funciones de solicitudes, incidencias e IA siguen fuera del alcance actual.
 Para la 2da etapa queda implementar creacion de tarea en JIRA
 
 ## Stack inicial
@@ -44,7 +44,7 @@ El endpoint `/health` confirma que la API está disponible; no realiza todavía 
 
 ## Backend
 
-La API y Alembic están en `backend/`. La conexión SQLAlchemy se configura mediante `DATABASE_URL`. No se han definido entidades de negocio ni migraciones iniciales.
+La API y Alembic están en `backend/`. SQLAlchemy 2 usa PostgreSQL y Alembic crea el esquema de autenticación y autorización.
 
 Para ejecutar las pruebas de la API dentro del contenedor:
 
@@ -52,12 +52,28 @@ Para ejecutar las pruebas de la API dentro del contenedor:
 docker compose exec backend pytest
 ```
 
-Para crear y aplicar migraciones cuando se agreguen modelos:
+Para aplicar la migración incluida:
+
+```bash
+docker compose exec backend alembic upgrade head
+```
+
+Para generar migraciones futuras luego de cambiar los modelos:
 
 ```bash
 docker compose exec backend alembic revision --autogenerate -m "descripcion"
 docker compose exec backend alembic upgrade head
 ```
+
+El seed crea una organización local, los tres roles, tres proyectos y cuatro cuentas de Analista. Antes de ejecutarlo, definí en tu `.env` las variables `SEED_ANALISTA_A_PASSWORD`, `SEED_ANALISTA_B_PASSWORD`, `SEED_ANALISTA_INACTIVO_PASSWORD` y `SEED_ANALISTA_TEMPORAL_PASSWORD` con valores propios que cumplan `PASSWORD_MIN_LENGTH`. No se incluyen contraseñas de seed en el repositorio.
+
+```bash
+docker compose exec backend python -m app.scripts.seed
+```
+
+El seed es idempotente: crea datos faltantes y conserva filas existentes. No restablece contraseñas de cuentas que ya existan.
+
+El límite por dirección IP vive en memoria del proceso y está pensado para la instancia local única de Compose. Para varias réplicas hace falta un almacenamiento compartido.
 
 ## Estructura
 
