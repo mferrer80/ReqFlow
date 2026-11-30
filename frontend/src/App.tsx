@@ -5,7 +5,9 @@ import { safeInternalRedirect } from "./auth/navigation";
 import { AuthenticatedShell } from "./components/AuthenticatedShell";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { LoginPage } from "./pages/LoginPage";
+import { NuevaSolicitudPage } from "./pages/NuevaSolicitudPage";
 import { TemporaryPasswordPage } from "./pages/TemporaryPasswordPage";
+import { NUEVA_SOLICITUD_PATH } from "./solicitudes/contrato";
 
 function AppRoutes() {
   const { status } = useAuth();
@@ -38,7 +40,10 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<AuthenticatedLoginRedirect />} />
       <Route path="/cambiar-password" element={<Navigate to="/" replace />} />
-      <Route path="*" element={<AuthenticatedShell />} />
+      <Route element={<AuthenticatedShell />}>
+        <Route path={NUEVA_SOLICITUD_PATH} element={<NuevaSolicitudPage />} />
+        <Route path="*" element={null} />
+      </Route>
     </Routes>
   );
 }

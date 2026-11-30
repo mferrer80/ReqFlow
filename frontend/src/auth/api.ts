@@ -1,3 +1,5 @@
+import type { ReciboSolicitud, SolicitudAlta } from "../solicitudes/contrato";
+
 export interface AuthUser {
   id: string;
   nombre: string;
@@ -141,4 +143,20 @@ export function changePassword(
 
 export function getProjects(): Promise<Project[]> {
   return request<Project[]>("/api/proyectos");
+}
+
+export async function crearSolicitud(datos: SolicitudAlta, clave: string): Promise<ReciboSolicitud> {
+  const recibo = await request<ReciboSolicitud | undefined>("/api/solicitudes", {
+    method: "POST",
+    headers: { "Idempotency-Key": clave },
+    body: JSON.stringify(datos),
+  });
+  if (
+    !recibo || typeof recibo.id !== "string" || !recibo.id || recibo.idProyecto !== datos.idProyecto ||
+    recibo.estado !== "Ingresado" || typeof recibo.fechaRegistro !== "string" ||
+    !Number.isFinite(Date.parse(recibo.fechaRegistro)) || typeof recibo.incluyeDatosEnmascarados !== "boolean"
+  ) {
+    throw new ApiError("No se recibió el comprobante de guardado.", 502, "RECIBO_INVALIDO");
+  }
+  return recibo;
 }
