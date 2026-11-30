@@ -9,12 +9,17 @@ from app.models.auth import (
     UsuarioRol,
 )
 
+from app.models.solicitudes import Estado, Historial, SolicitudInicial
+
 __all__ = [
+    "Estado",
+    "Historial",
     "IntentoAcceso",
     "Organizacion",
     "Proyecto",
     "Rol",
     "Sesion",
+    "SolicitudInicial",
     "Usuario",
     "UsuarioProyecto",
     "UsuarioRol",

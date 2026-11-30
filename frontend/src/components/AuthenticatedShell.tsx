@@ -14,14 +14,22 @@ import {
   Toolbar,
   Typography,
 } from "@mui/material";
-import { useNavigate } from "react-router";
+import { Link, Outlet, useMatch, useNavigate } from "react-router";
 
 import { useAuth } from "../auth/AuthContext";
 import { ApiNetworkError, getProjects, type Project } from "../auth/api";
+import { NUEVA_SOLICITUD_PATH } from "../solicitudes/contrato";
+
+export interface ShellProjectContext {
+  projects: Project[];
+  selectedProjectId: string;
+  setSelectedProjectId: (id: string) => void;
+}
 
 export function AuthenticatedShell() {
   const { logout } = useAuth();
   const navigate = useNavigate();
+  const isNewRequest = Boolean(useMatch(NUEVA_SOLICITUD_PATH));
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -77,7 +85,7 @@ export function AuthenticatedShell() {
 
           {loading ? (
             <CircularProgress size={24} aria-label="Cargando proyectos" />
-          ) : projects.length > 0 ? (
+          ) : !isNewRequest && projects.length > 0 ? (
             <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 220 }, order: { xs: 3, sm: 0 } }}>
               <InputLabel id="project-select-label">Proyecto</InputLabel>
               <Select
@@ -94,12 +102,17 @@ export function AuthenticatedShell() {
                 ))}
               </Select>
             </FormControl>
-          ) : (
+          ) : !isNewRequest ? (
             <Typography color="text.secondary" sx={{ order: { xs: 3, sm: 0 } }}>
               Sin proyectos autorizados
             </Typography>
-          )}
+          ) : null}
 
+          {!isNewRequest && (
+            <Button component={Link} to={NUEVA_SOLICITUD_PATH} sx={{ flexShrink: 0 }}>
+              Nueva solicitud
+            </Button>
+          )}
           <Button color="inherit" onClick={handleLogout} sx={{ flexShrink: 0 }}>
             Cerrar sesión
           </Button>
@@ -108,7 +121,11 @@ export function AuthenticatedShell() {
 
       <Container maxWidth="lg" sx={{ py: { xs: 4, sm: 7 } }}>
         {error && <Alert severity="error" role="alert" sx={{ mb: 3 }}>{error}</Alert>}
-        {!loading && !error && projects.length === 0 ? (
+        {isNewRequest ? (
+          !loading && !error && (
+            <Outlet context={{ projects, selectedProjectId, setSelectedProjectId } satisfies ShellProjectContext} />
+          )
+        ) : !loading && !error && projects.length === 0 ? (
           <Paper variant="outlined" sx={{ p: { xs: 3, sm: 5 } }}>
             <Typography variant="h5" component="h1" gutterBottom>
               No tenés proyectos autorizados
