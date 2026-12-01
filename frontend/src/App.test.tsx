@@ -121,6 +121,7 @@ describe("flujo de autenticación", () => {
     loginForm();
 
     expect(await screen.findByRole("heading", { name: "Mis proyectos" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Proyecto" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("article")).toHaveLength(2);
     expect(screen.getByText("Acceso de prueba")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Mis solicitudes de Segundo proyecto" }));
@@ -129,7 +130,9 @@ describe("flujo de autenticación", () => {
     const filtroProyecto = screen.getByRole("combobox", { name: "Proyecto" });
     const filtroNumero = screen.getByRole("searchbox", { name: "N.º de solicitud" });
     expect(filtroProyecto).toHaveValue("project-2");
-    expect(screen.getByTestId("current-location")).toHaveTextContent("/solicitudes?proyecto=project-2");
+    expect(screen.getByTestId("current-location")).toHaveTextContent("/mis-solicitudes?proyecto=project-2");
+    expect(screen.getByRole("link", { name: "SOL000002" }))
+      .toHaveAttribute("href", "/mis-solicitudes/request-1?proyecto=project-2");
     fireEvent.change(filtroNumero, { target: { value: "%002" } });
     fireEvent.change(filtroProyecto, { target: { value: "" } });
     expect(filtroNumero).toHaveValue("%002");
@@ -158,6 +161,30 @@ describe("flujo de autenticación", () => {
     expect(fetchMock.mock.calls.some(([, init]) => init?.credentials === "include")).toBe(true);
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each([
+    ["/solicitudes?proyecto=project-1", "/mis-solicitudes?proyecto=project-1", "Mis solicitudes"],
+    [
+      "/solicitudes/request-1?proyecto=project-1",
+      "/mis-solicitudes/request-1?proyecto=project-1",
+      "Detalle de solicitud",
+    ],
+  ])("redirige la URL anterior %s y conserva los filtros", async (anterior, actual, heading) => {
+    setFetchHandler(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/auth/me")) return jsonResponse(200, authPayload);
+      if (url.endsWith(analystProjectsPath)) return jsonResponse(200, authorizedProjects);
+      if (url.endsWith("/api/solicitudes")) {
+        return jsonResponse(200, { solicitudes: [], proyectos: authorizedProjects, estados: [] });
+      }
+      return jsonResponse(404, { mensaje: "La solicitud no existe." });
+    });
+
+    renderApp(anterior);
+
+    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(screen.getByTestId("current-location")).toHaveTextContent(actual);
   });
 
   it("muestra el mismo error de credenciales y conserva el email", async () => {

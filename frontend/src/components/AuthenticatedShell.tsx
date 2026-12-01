@@ -37,10 +37,11 @@ export function AuthenticatedShell() {
   const navigate = useNavigate();
   const isNewRequest = Boolean(useMatch(NUEVA_SOLICITUD_PATH));
   const isRequestList = Boolean(useMatch(MIS_SOLICITUDES_PATH));
-  const isRequestDetail = Boolean(useMatch(DETALLE_SOLICITUD_PATH)) && !isNewRequest;
+  const isRequestDetail = Boolean(useMatch(DETALLE_SOLICITUD_PATH));
   const isMyRequests = isRequestList || isRequestDetail;
   const isProjectOverview = !isNewRequest && !isMyRequests;
   const isAnalyst = session?.roles.some(({ rol }) => rol === "Analista") ?? false;
+  const showProjectSelector = isProjectOverview && !isAnalyst;
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -101,7 +102,7 @@ export function AuthenticatedShell() {
 
           {!isMyRequests && (loading ? (
             <CircularProgress size={24} aria-label="Cargando proyectos" />
-          ) : isProjectOverview && projects.length > 0 ? (
+          ) : showProjectSelector && projects.length > 0 ? (
             <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 220 }, order: { xs: 3, sm: 0 } }}>
               <InputLabel id="project-select-label">Proyecto</InputLabel>
               <Select
@@ -118,7 +119,7 @@ export function AuthenticatedShell() {
                 ))}
               </Select>
             </FormControl>
-          ) : isProjectOverview && !isAnalyst ? (
+          ) : showProjectSelector ? (
             <Typography color="text.secondary" sx={{ order: { xs: 3, sm: 0 } }}>
               Sin proyectos autorizados
             </Typography>

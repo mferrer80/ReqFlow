@@ -1,7 +1,7 @@
 export const NUEVA_SOLICITUD_PATH = "/solicitudes/nueva";
-export const MIS_SOLICITUDES_PATH = "/solicitudes";
+export const MIS_SOLICITUDES_PATH = "/mis-solicitudes";
 export const FILTRO_PROYECTO = "proyecto";
-export const DETALLE_SOLICITUD_PATH = "/solicitudes/:idSolicitud";
+export const DETALLE_SOLICITUD_PATH = `${MIS_SOLICITUDES_PATH}/:idSolicitud`;
 
 export interface SolicitudAlta {
   idProyecto: string;

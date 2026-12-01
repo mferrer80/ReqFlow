@@ -12,6 +12,8 @@ Las rutas de sesión son `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/
 
 ## WF-02 Mis solicitudes
 
+El listado está en `/mis-solicitudes` y el detalle en `/mis-solicitudes/:idSolicitud`. Los enlaces anteriores al listado y al detalle redirigen a estas rutas y conservan los filtros.
+
 | Ruta | Resultado |
 | --- | --- |
 | `GET /api/solicitudes` | Solicitudes visibles y opciones para los filtros de proyecto y estado. La descripción resume el mensaje guardado en hasta 120 caracteres. |

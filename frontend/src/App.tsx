@@ -14,6 +14,8 @@ import {
   DETALLE_SOLICITUD_PATH, MIS_SOLICITUDES_PATH, NUEVA_SOLICITUD_PATH,
 } from "./solicitudes/contrato";
 
+const LEGACY_REQUESTS_PATH = "/solicitudes";
+
 function AppRoutes() {
   const { status } = useAuth();
   const location = useLocation();
@@ -45,6 +47,8 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<AuthenticatedLoginRedirect />} />
       <Route path="/cambiar-password" element={<Navigate to="/" replace />} />
+      <Route path={LEGACY_REQUESTS_PATH} element={<LegacyRequestsRedirect />} />
+      <Route path={`${LEGACY_REQUESTS_PATH}/:idSolicitud`} element={<LegacyRequestsRedirect />} />
       <Route element={<AuthenticatedShell />}>
         <Route path={NUEVA_SOLICITUD_PATH} element={<NuevaSolicitudPage />} />
         <Route element={<RequireAnalista />}>
@@ -62,6 +66,16 @@ function RequireAnalista() {
   return session?.roles.some(({ rol }) => rol === "Analista")
     ? <Outlet />
     : <Alert severity="error">Solo un Analista puede consultar sus solicitudes.</Alert>;
+}
+
+function LegacyRequestsRedirect() {
+  const { pathname, search, hash } = useLocation();
+  return (
+    <Navigate
+      to={{ pathname: MIS_SOLICITUDES_PATH + pathname.slice(LEGACY_REQUESTS_PATH.length), search, hash }}
+      replace
+    />
+  );
 }
 
 function AuthenticatedLoginRedirect() {

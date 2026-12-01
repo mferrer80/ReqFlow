@@ -74,19 +74,17 @@ afterEach(() => {
 });
 
 describe("Nueva solicitud", () => {
-  it("abre desde el shell, toma el proyecto activo y deja elegir entre los autorizados", async () => {
+  it("abre desde Mis proyectos y deja elegir el proyecto en el formulario", async () => {
     const enviar = montar(altaGuardada, proyectos, "/");
-    const selectorShell = await screen.findByRole("combobox", { name: "Proyecto" });
-    await userEvent.click(selectorShell);
-    await userEvent.click(screen.getByRole("option", { name: "Proyecto Dos" }));
+    await screen.findByRole("heading", { name: "Mis proyectos" });
     await userEvent.click(screen.getByRole("link", { name: "Nueva solicitud" }));
 
     const selectorAlta = screen.getByRole("combobox", { name: "Proyecto" });
-    expect(selectorAlta).toHaveValue(proyectos[1].id);
+    expect(selectorAlta).toHaveValue(proyectos[0].id);
     expect(within(selectorAlta).getAllByRole("option").filter((option) => !option.hasAttribute("disabled")))
       .toHaveLength(2);
-    await userEvent.selectOptions(selectorAlta, proyectos[0].id);
-    expect(selectorAlta).toHaveValue(proyectos[0].id);
+    await userEvent.selectOptions(selectorAlta, proyectos[1].id);
+    expect(selectorAlta).toHaveValue(proyectos[1].id);
     expect(enviar).not.toHaveBeenCalled();
   });
 
