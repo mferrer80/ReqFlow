@@ -1,7 +1,9 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import (
+    BigInteger, Boolean, DateTime, ForeignKey, Identity, String, Text, UniqueConstraint, Uuid, func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -28,9 +30,11 @@ class SolicitudInicial(Base):
         UniqueConstraint(
             "idUsuarioRegistrado", "claveIdempotencia", name="uq_solicitud_registrador_clave"
         ),
+        UniqueConstraint("numero", name="uq_solicitud_numero"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    numero: Mapped[int] = mapped_column(BigInteger, Identity(always=True))
     id_proyecto: Mapped[UUID] = mapped_column(
         "idProyecto", Uuid, ForeignKey("proyecto.id"), nullable=False
     )

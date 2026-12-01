@@ -1,13 +1,18 @@
-import { Navigate, Route, Routes, useLocation } from "react-router";
+import { Alert } from "@mui/material";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { safeInternalRedirect } from "./auth/navigation";
 import { AuthenticatedShell } from "./components/AuthenticatedShell";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { LoginPage } from "./pages/LoginPage";
+import { MisSolicitudesPage } from "./pages/MisSolicitudesPage";
 import { NuevaSolicitudPage } from "./pages/NuevaSolicitudPage";
+import { SolicitudDetallePage } from "./pages/SolicitudDetallePage";
 import { TemporaryPasswordPage } from "./pages/TemporaryPasswordPage";
-import { NUEVA_SOLICITUD_PATH } from "./solicitudes/contrato";
+import {
+  DETALLE_SOLICITUD_PATH, MIS_SOLICITUDES_PATH, NUEVA_SOLICITUD_PATH,
+} from "./solicitudes/contrato";
 
 function AppRoutes() {
   const { status } = useAuth();
@@ -42,10 +47,21 @@ function AppRoutes() {
       <Route path="/cambiar-password" element={<Navigate to="/" replace />} />
       <Route element={<AuthenticatedShell />}>
         <Route path={NUEVA_SOLICITUD_PATH} element={<NuevaSolicitudPage />} />
+        <Route element={<RequireAnalista />}>
+          <Route path={MIS_SOLICITUDES_PATH} element={<MisSolicitudesPage />} />
+          <Route path={DETALLE_SOLICITUD_PATH} element={<SolicitudDetallePage />} />
+        </Route>
         <Route path="*" element={null} />
       </Route>
     </Routes>
   );
+}
+
+function RequireAnalista() {
+  const { session } = useAuth();
+  return session?.roles.some(({ rol }) => rol === "Analista")
+    ? <Outlet />
+    : <Alert severity="error">Solo un Analista puede consultar sus solicitudes.</Alert>;
 }
 
 function AuthenticatedLoginRedirect() {

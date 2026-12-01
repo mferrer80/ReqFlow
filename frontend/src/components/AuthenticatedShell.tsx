@@ -4,10 +4,14 @@ import {
   AppBar,
   Box,
   Button,
+  Card,
+  CardActions,
+  CardContent,
   CircularProgress,
   Container,
   FormControl,
   InputLabel,
+  Link as MuiLink,
   MenuItem,
   Paper,
   Select,
@@ -18,7 +22,9 @@ import { Link, Outlet, useMatch, useNavigate } from "react-router";
 
 import { useAuth } from "../auth/AuthContext";
 import { ApiNetworkError, getProjects, type Project } from "../auth/api";
-import { NUEVA_SOLICITUD_PATH } from "../solicitudes/contrato";
+import {
+  DETALLE_SOLICITUD_PATH, FILTRO_PROYECTO, MIS_SOLICITUDES_PATH, NUEVA_SOLICITUD_PATH,
+} from "../solicitudes/contrato";
 
 export interface ShellProjectContext {
   projects: Project[];
@@ -27,9 +33,14 @@ export interface ShellProjectContext {
 }
 
 export function AuthenticatedShell() {
-  const { logout } = useAuth();
+  const { logout, session } = useAuth();
   const navigate = useNavigate();
   const isNewRequest = Boolean(useMatch(NUEVA_SOLICITUD_PATH));
+  const isRequestList = Boolean(useMatch(MIS_SOLICITUDES_PATH));
+  const isRequestDetail = Boolean(useMatch(DETALLE_SOLICITUD_PATH)) && !isNewRequest;
+  const isMyRequests = isRequestList || isRequestDetail;
+  const isProjectOverview = !isNewRequest && !isMyRequests;
+  const isAnalyst = session?.roles.some(({ rol }) => rol === "Analista") ?? false;
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -37,7 +48,7 @@ export function AuthenticatedShell() {
 
   useEffect(() => {
     let active = true;
-    void getProjects()
+    void getProjects(isAnalyst)
       .then((result) => {
         if (!active) return;
         setProjects(result);
@@ -57,7 +68,7 @@ export function AuthenticatedShell() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAnalyst]);
 
   const selectedProject = useMemo(
     () => projects.find((project) => project.id === selectedProjectId),
@@ -72,7 +83,7 @@ export function AuthenticatedShell() {
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
       <AppBar position="static" color="inherit" elevation={0}>
-        <Toolbar sx={{ gap: 2, flexWrap: { xs: "wrap", sm: "nowrap" }, py: 1 }}>
+        <Toolbar sx={{ gap: 2, flexWrap: { xs: "wrap", lg: "nowrap" }, py: 1 }}>
           <Typography
             variant="h6"
             component="div"
@@ -80,12 +91,17 @@ export function AuthenticatedShell() {
             fontWeight={700}
             sx={{ flexGrow: 1, minWidth: 180 }}
           >
-            ReqFlow IA{selectedProject ? ` | ${selectedProject.nombre}` : ""}
+            <MuiLink component={Link} to="/" color="inherit" underline="hover">
+              ReqFlow IA
+            </MuiLink>
+            {selectedProject && !isMyRequests && !(isAnalyst && isProjectOverview)
+              ? ` | ${selectedProject.nombre}`
+              : ""}
           </Typography>
 
-          {loading ? (
+          {!isMyRequests && (loading ? (
             <CircularProgress size={24} aria-label="Cargando proyectos" />
-          ) : !isNewRequest && projects.length > 0 ? (
+          ) : isProjectOverview && projects.length > 0 ? (
             <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 220 }, order: { xs: 3, sm: 0 } }}>
               <InputLabel id="project-select-label">Proyecto</InputLabel>
               <Select
@@ -102,15 +118,37 @@ export function AuthenticatedShell() {
                 ))}
               </Select>
             </FormControl>
-          ) : !isNewRequest ? (
+          ) : isProjectOverview && !isAnalyst ? (
             <Typography color="text.secondary" sx={{ order: { xs: 3, sm: 0 } }}>
               Sin proyectos autorizados
             </Typography>
-          ) : null}
+          ) : null)}
 
+          {isAnalyst && (
+            <Button
+              component={Link}
+              to="/"
+              aria-current={isProjectOverview ? "page" : undefined}
+              variant={isProjectOverview ? "outlined" : "text"}
+              sx={{ flexShrink: 0 }}
+            >
+              Mis proyectos
+            </Button>
+          )}
           {!isNewRequest && (
             <Button component={Link} to={NUEVA_SOLICITUD_PATH} sx={{ flexShrink: 0 }}>
               Nueva solicitud
+            </Button>
+          )}
+          {isAnalyst && (
+            <Button
+              component={Link}
+              to={MIS_SOLICITUDES_PATH}
+              aria-current={isRequestList ? "page" : undefined}
+              variant={isMyRequests ? "outlined" : "text"}
+              sx={{ flexShrink: 0 }}
+            >
+              Mis solicitudes
             </Button>
           )}
           <Button color="inherit" onClick={handleLogout} sx={{ flexShrink: 0 }}>
@@ -120,8 +158,8 @@ export function AuthenticatedShell() {
       </AppBar>
 
       <Container maxWidth="lg" sx={{ py: { xs: 4, sm: 7 } }}>
-        {error && <Alert severity="error" role="alert" sx={{ mb: 3 }}>{error}</Alert>}
-        {isNewRequest ? (
+        {error && !isMyRequests && <Alert severity="error" role="alert" sx={{ mb: 3 }}>{error}</Alert>}
+        {isMyRequests ? <Outlet /> : isNewRequest ? (
           !loading && !error && (
             <Outlet context={{ projects, selectedProjectId, setSelectedProjectId } satisfies ShellProjectContext} />
           )
@@ -134,6 +172,51 @@ export function AuthenticatedShell() {
               Contactá al Administrador de tu organización si necesitás acceso a un proyecto.
             </Typography>
           </Paper>
+        ) : isAnalyst ? (
+          !error && !loading && (
+            <>
+              <Typography variant="h4" component="h1" sx={{ mb: 3 }}>
+                Mis proyectos
+              </Typography>
+              <Box sx={{
+                display: "grid",
+                gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" },
+                gap: 3,
+              }}>
+                {projects.map(({ id, nombre, descripcion }) => (
+                  <Card
+                    key={id}
+                    component="article"
+                    variant="outlined"
+                    sx={{ display: "flex", flexDirection: "column", minWidth: 0 }}
+                  >
+                    <CardContent sx={{ flexGrow: 1, overflowWrap: "anywhere" }}>
+                      <Typography variant="h6" component="h2">
+                        {nombre}
+                      </Typography>
+                      {descripcion && (
+                        <Typography color="text.secondary" sx={{ mt: 1 }}>
+                          {descripcion}
+                        </Typography>
+                      )}
+                    </CardContent>
+                    <CardActions>
+                      <Button
+                        component={Link}
+                        to={{
+                          pathname: MIS_SOLICITUDES_PATH,
+                          search: new URLSearchParams({ [FILTRO_PROYECTO]: id }).toString(),
+                        }}
+                        aria-label={`Mis solicitudes de ${nombre}`}
+                      >
+                        Mis solicitudes
+                      </Button>
+                    </CardActions>
+                  </Card>
+                ))}
+              </Box>
+            </>
+          )
         ) : (
           !error && !loading && (
             <Paper variant="outlined" sx={{ p: { xs: 3, sm: 5 } }}>

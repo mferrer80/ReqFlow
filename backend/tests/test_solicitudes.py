@@ -96,11 +96,96 @@ def comprobar_totales(postgres, esperados):
         assert db.scalar(select(func.count()).select_from(Historial)) == esperados
 
 
+def test_consulta_limita_listado_y_detalle_al_registrador_y_su_proyecto(api, postgres):
+    client, datos, cabeceras_ana, id_ana = api
+    primera = client.post(RUTA, json=datos, headers=cabeceras_ana)
+    assert primera.status_code == 201
+    id_primera = primera.json()["id"]
+
+    token = new_session_token()
+    with Session(postgres) as db:
+        asignacion = db.scalar(select(UsuarioRol).where(UsuarioRol.id_usuario == id_ana))
+        proyecto = db.scalar(select(Proyecto))
+        bruno = Usuario(
+            nombre="Bruno", apellido="Prueba", email="bruno@ejemplo.test", password_hash="sin-login"
+        )
+        db.add(bruno)
+        db.flush()
+        db.add_all([
+            UsuarioRol(
+                id_usuario=bruno.id,
+                id_rol=asignacion.id_rol,
+                id_organizacion=asignacion.id_organizacion,
+            ),
+            UsuarioProyecto(id_usuario=bruno.id, id_proyecto=proyecto.id),
+            Sesion(id_usuario=bruno.id, token_hash=hash_session_token(token)),
+        ])
+        db.commit()
+
+    cabeceras_bruno = {**cabeceras_ana, "Cookie": f"{settings.session_cookie_name}={token}"}
+    assert client.get(RUTA, headers=cabeceras_bruno).json()["solicitudes"] == []
+    otra = client.post(RUTA, json=datos, headers=cabeceras_bruno)
+    assert otra.status_code == 201
+    id_otra = otra.json()["id"]
+
+    reciente = client.post(
+        RUTA,
+        json={**datos, "msjOriginal": "  " + "a" * 119 + "texto adicional"},
+        headers={**cabeceras_ana, "Idempotency-Key": str(uuid4())},
+    )
+    assert reciente.status_code == 201
+    id_reciente = reciente.json()["id"]
+
+    listado = client.get(RUTA, headers=cabeceras_ana)
+    assert listado.status_code == 200
+    resumen = listado.json()
+    assert [solicitud["id"] for solicitud in resumen["solicitudes"]] == [id_primera, id_reciente]
+    assert [solicitud["numero"] for solicitud in resumen["solicitudes"]] == [
+        primera.json()["numero"], reciente.json()["numero"]
+    ]
+    assert "msjOriginal" not in resumen["solicitudes"][0]
+    assert [solicitud["descripcion"] for solicitud in resumen["solicitudes"]] == [
+        "Contraseña: [DATO OCULTO] Error al validar una factura.",
+        "a" * 119 + "…",
+    ]
+    assert [proyecto["id"] for proyecto in resumen["proyectos"]] == [datos["idProyecto"]]
+    assert [estado["nombre"] for estado in resumen["estados"]] == ["Ingresado"]
+
+    listado_bruno = client.get(RUTA, headers=cabeceras_bruno)
+    assert listado_bruno.status_code == 200
+    assert [solicitud["id"] for solicitud in listado_bruno.json()["solicitudes"]] == [id_otra]
+    for cabeceras, propio, ajeno in [
+        (cabeceras_ana, primera.json(), id_otra),
+        (cabeceras_bruno, otra.json(), id_primera),
+    ]:
+        detalle = client.get(f"{RUTA}/{propio['id']}", headers=cabeceras)
+        assert detalle.status_code == 200
+        assert detalle.json()["numero"] == propio["numero"]
+        assert detalle.json()["nombreReportante"] == datos["nombreReportante"]
+        assert detalle.json()["funcionReportante"] == datos["funcionReportante"]
+        assert detalle.json()["msjOriginal"] == "Contraseña: [DATO OCULTO]\nError al validar una factura."
+        assert detalle.json()["incluyeDatosEnmascarados"] is True
+        denegada = client.get(f"{RUTA}/{ajeno}", headers=cabeceras)
+        inexistente = client.get(f"{RUTA}/{uuid4()}", headers=cabeceras)
+        assert denegada.status_code == inexistente.status_code == 404
+        assert denegada.json() == inexistente.json()
+
+    with Session(postgres) as db:
+        asignacion = db.scalar(select(UsuarioProyecto).where(UsuarioProyecto.id_usuario == id_ana))
+        db.delete(asignacion)
+        db.commit()
+    listado_revocado = client.get(RUTA, headers=cabeceras_ana).json()
+    assert listado_revocado["solicitudes"] == listado_revocado["proyectos"] == []
+    assert client.get(f"{RUTA}/{id_primera}", headers=cabeceras_ana).status_code == 404
+    assert client.get(f"{RUTA}/{id_otra}", headers=cabeceras_bruno).status_code == 200
+
+
 def test_alta_y_reintentos(api, postgres, caplog):
     client, datos, headers, registrador = api
     creada = client.post(RUTA, json=datos, headers=headers)
     assert creada.status_code == 201
     recibo = creada.json()
+    assert recibo["numero"] == "SOL000001"
     assert recibo["estado"] == "Ingresado"
     assert recibo["idProyecto"] == datos["idProyecto"]
     assert recibo["fechaRegistro"].endswith("Z")
@@ -120,6 +205,7 @@ def test_alta_y_reintentos(api, postgres, caplog):
     comprobacion = client.post(RUTA, json=datos, headers={**headers, "Idempotency-Key": str(uuid4())})
     assert comprobacion.status_code == 201
     assert comprobacion.json()["id"] != recibo["id"]
+    assert comprobacion.json()["numero"] > recibo["numero"]
     assert "DatoFicticio" not in caplog.text
     comprobar_totales(postgres, 2)
     with Session(postgres) as db:

@@ -75,6 +75,7 @@ def registrar_solicitud(
 
         recibo = ReciboSolicitud(
             id=solicitud.id,
+            numero=solicitud.numero,
             idProyecto=solicitud.id_proyecto,
             fechaRegistro=solicitud.fecha_registro.astimezone(timezone.utc),
             incluyeDatosEnmascarados=solicitud.incluye_datos_enmascarados,

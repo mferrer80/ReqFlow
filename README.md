@@ -1,7 +1,8 @@
 # ReqFlow IA
 
-ReqFlow IA centraliza solicitudes de soporte, errores y mejoras de distintos proyectos. El backend implementa la autenticación, las sesiones, el cambio obligatorio de contraseña temporal y la autorización de proyectos. Las funciones de solicitudes, incidencias e IA siguen fuera del alcance actual.
-Para la 2da etapa queda implementar creacion de tarea en JIRA
+ReqFlow IA centraliza solicitudes de soporte, errores y mejoras de distintos proyectos. Los Analistas pueden iniciar sesión, registrar solicitudes textuales en proyectos autorizados y consultar sus propios registros. El análisis con IA y la gestión de incidencias están pendientes. La creación de tareas en Jira está prevista para una segunda etapa.
+
+Consultá el [manual de usuario](docs/manual-de-usuario.md) y el [índice de documentación](docs/README.md).
 
 ## Stack inicial
 
@@ -44,7 +45,7 @@ El endpoint `/health` confirma que la API está disponible; no realiza todavía 
 
 ## Backend
 
-La API y Alembic están en `backend/`. SQLAlchemy 2 usa PostgreSQL y Alembic crea el esquema de autenticación y autorización.
+La API y Alembic están en `backend/`. SQLAlchemy 2 usa PostgreSQL y Alembic gestiona el esquema de autenticación, proyectos, solicitudes e historial.
 
 Para ejecutar las pruebas de la API dentro del contenedor:
 
@@ -52,7 +53,7 @@ Para ejecutar las pruebas de la API dentro del contenedor:
 docker compose exec backend pytest
 ```
 
-Para aplicar la migración incluida:
+Para aplicar las migraciones:
 
 ```bash
 docker compose exec backend alembic upgrade head
@@ -80,7 +81,5 @@ El límite por dirección IP vive en memoria del proceso y está pensado para la
 ```text
 backend/      API FastAPI, acceso a datos y migraciones Alembic
 frontend/     Aplicación React con TypeScript y Material UI
-docs/         Documentación técnica inicial
+docs/         Documentación técnica y manual de usuario
 ```
-
-La descripción funcional existente se conserva como contexto del producto; la arquitectura base está documentada en [docs/architecture.md](docs/architecture.md).

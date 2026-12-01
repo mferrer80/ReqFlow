@@ -7,7 +7,9 @@ import { useOutletContext } from "react-router";
 
 import { ApiError, crearSolicitud } from "../auth/api";
 import type { ShellProjectContext } from "../components/AuthenticatedShell";
-import { limitesSolicitud, type ReciboSolicitud, type SolicitudAlta } from "../solicitudes/contrato";
+import {
+  formatearFechaRegistro, limitesSolicitud, type ReciboSolicitud, type SolicitudAlta,
+} from "../solicitudes/contrato";
 
 const camposTexto = {
   nombreReportante: "Nombre del reportante",
@@ -160,11 +162,9 @@ export function NuevaSolicitudForm({ projects, selectedProjectId, setSelectedPro
           <Alert severity="success" role="status">
             {recibo.estado}{nombreProyecto && ` · ${nombreProyecto}`}
           </Alert>
-          <Typography sx={{ overflowWrap: "anywhere" }}>Identificador: {recibo.id}</Typography>
+          <Typography>N.º de solicitud: {recibo.numero}</Typography>
           <Typography>
-            Fecha de registro: {new Date(recibo.fechaRegistro).toLocaleString("es-AR", {
-              dateStyle: "short", timeStyle: "short",
-            })}
+            Fecha de registro: {formatearFechaRegistro(recibo.fechaRegistro)}
           </Typography>
           {recibo.incluyeDatosEnmascarados && (
             <Typography>El sistema enmascaró datos sensibles detectados en el mensaje.</Typography>

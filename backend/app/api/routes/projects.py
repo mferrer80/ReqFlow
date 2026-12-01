@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
@@ -47,9 +47,12 @@ def authorized_projects_statement(user_id: UUID, *, required_role: str | None = 
 def list_projects(
     context: AuthContext = Depends(get_authenticated_context),
     db: Session = Depends(get_db),
+    solo_analista: bool = Query(False, alias="soloAnalista"),
 ) -> list[dict]:
     projects = db.scalars(
-        authorized_projects_statement(context.user.id).order_by(Proyecto.nombre)
+        authorized_projects_statement(
+            context.user.id, required_role="Analista" if solo_analista else None
+        ).order_by(Proyecto.nombre)
     ).all()
     return [
         {"id": project.id, "nombre": project.nombre, "descripcion": project.descripcion}

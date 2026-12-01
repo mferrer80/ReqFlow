@@ -1,4 +1,9 @@
-import type { ReciboSolicitud, SolicitudAlta } from "../solicitudes/contrato";
+import type {
+  DetalleSolicitud,
+  ListadoSolicitudes,
+  ReciboSolicitud,
+  SolicitudAlta,
+} from "../solicitudes/contrato";
 
 export interface AuthUser {
   id: string;
@@ -141,8 +146,19 @@ export function changePassword(
   });
 }
 
-export function getProjects(): Promise<Project[]> {
-  return request<Project[]>("/api/proyectos");
+export function getProjects(soloAnalista: boolean): Promise<Project[]> {
+  return request<Project[]>(soloAnalista ? "/api/proyectos?soloAnalista=true" : "/api/proyectos");
+}
+
+export function listarMisSolicitudes(signal: AbortSignal): Promise<ListadoSolicitudes> {
+  return request<ListadoSolicitudes>("/api/solicitudes", { signal, cache: "no-store" });
+}
+
+export function consultarMiSolicitud(id: string, signal: AbortSignal): Promise<DetalleSolicitud> {
+  return request<DetalleSolicitud>(`/api/solicitudes/${encodeURIComponent(id)}`, {
+    signal,
+    cache: "no-store",
+  });
 }
 
 export async function crearSolicitud(datos: SolicitudAlta, clave: string): Promise<ReciboSolicitud> {
@@ -153,6 +169,7 @@ export async function crearSolicitud(datos: SolicitudAlta, clave: string): Promi
   });
   if (
     !recibo || typeof recibo.id !== "string" || !recibo.id || recibo.idProyecto !== datos.idProyecto ||
+    typeof recibo.numero !== "string" || !/^SOL[0-9]{6,}$/.test(recibo.numero) ||
     recibo.estado !== "Ingresado" || typeof recibo.fechaRegistro !== "string" ||
     !Number.isFinite(Date.parse(recibo.fechaRegistro)) || typeof recibo.incluyeDatosEnmascarados !== "boolean"
   ) {

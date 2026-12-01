@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.routes.projects import authorized_projects_statement
@@ -9,10 +10,97 @@ from app.auth.dependencies import AuthContext, require_password_change_complete
 from app.core.errors import APIError
 from app.db.session import get_db
 from app.models.auth import Proyecto
-from app.schemas.solicitudes import ReciboSolicitud, SolicitudAlta
+from app.models.solicitudes import Estado, SolicitudInicial
+from app.schemas.solicitudes import (
+    DetalleSolicitud,
+    ListadoSolicitudes,
+    OpcionSolicitud,
+    ReciboSolicitud,
+    SolicitudAlta,
+    SolicitudEnListado,
+)
 from app.services.solicitudes import registrar_solicitud
 
 router = APIRouter(prefix="/api/solicitudes", tags=["solicitudes"])
+
+
+def require_analista(
+    contexto: Annotated[AuthContext, Depends(require_password_change_complete)],
+) -> AuthContext:
+    if not any(asignacion["rol"] == "Analista" for asignacion in contexto.roles):
+        raise APIError(403, "ROL_NO_PERMITIDO", "Solo un Analista puede consultar sus solicitudes.")
+    return contexto
+
+
+def solicitudes_visibles(id_analista: UUID):
+    proyectos = authorized_projects_statement(id_analista, required_role="Analista")
+    return (
+        select(
+            SolicitudInicial.id,
+            SolicitudInicial.numero,
+            Proyecto.id.label("idProyecto"),
+            Proyecto.nombre.label("proyecto"),
+            Estado.id.label("idEstado"),
+            Estado.nombre.label("estado"),
+            SolicitudInicial.fecha_registro.label("fechaRegistro"),
+        )
+        .select_from(SolicitudInicial)
+        .join(Proyecto, Proyecto.id == SolicitudInicial.id_proyecto)
+        .join(Estado, Estado.id == SolicitudInicial.id_estado)
+        .where(
+            SolicitudInicial.id_usuario_registrado == id_analista,
+            SolicitudInicial.id_proyecto.in_(proyectos.with_only_columns(Proyecto.id).correlate(None)),
+        )
+    )
+
+
+@router.get("", response_model=ListadoSolicitudes)
+def listar_mis_solicitudes(
+    contexto: Annotated[AuthContext, Depends(require_analista)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ListadoSolicitudes:
+    id_analista = contexto.user.id
+    solicitudes = db.execute(
+        solicitudes_visibles(id_analista)
+        .add_columns(SolicitudInicial.msj_original.label("descripcion"))
+        .order_by(SolicitudInicial.fecha_registro.asc(), SolicitudInicial.numero.asc())
+    ).mappings()
+    proyectos = db.execute(
+        authorized_projects_statement(id_analista, required_role="Analista")
+        .with_only_columns(Proyecto.id, Proyecto.nombre)
+        .order_by(Proyecto.nombre, Proyecto.id)
+    ).mappings()
+    estados = db.execute(
+        select(Estado.id, Estado.nombre)
+        .where(Estado.categoria == "solicitud_inicial")
+        .order_by(Estado.nombre)
+    ).mappings()
+    return ListadoSolicitudes(
+        solicitudes=[SolicitudEnListado(**fila) for fila in solicitudes],
+        proyectos=[OpcionSolicitud(**fila) for fila in proyectos],
+        estados=[OpcionSolicitud(**fila) for fila in estados],
+    )
+
+
+@router.get("/{id_solicitud}", response_model=DetalleSolicitud)
+def consultar_mi_solicitud(
+    id_solicitud: UUID,
+    contexto: Annotated[AuthContext, Depends(require_analista)],
+    db: Annotated[Session, Depends(get_db)],
+) -> DetalleSolicitud:
+    solicitud = db.execute(
+        solicitudes_visibles(contexto.user.id)
+        .add_columns(
+            SolicitudInicial.nombre_reportante.label("nombreReportante"),
+            SolicitudInicial.funcion_reportante.label("funcionReportante"),
+            SolicitudInicial.msj_original.label("msjOriginal"),
+            SolicitudInicial.incluye_datos_enmascarados.label("incluyeDatosEnmascarados"),
+        )
+        .where(SolicitudInicial.id == id_solicitud)
+    ).mappings().one_or_none()
+    if solicitud is None:
+        raise APIError(404, "SOLICITUD_NO_ENCONTRADA", "La solicitud no existe.")
+    return DetalleSolicitud(**solicitud)
 
 
 @router.post(

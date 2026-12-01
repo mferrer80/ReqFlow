@@ -1,4 +1,7 @@
 export const NUEVA_SOLICITUD_PATH = "/solicitudes/nueva";
+export const MIS_SOLICITUDES_PATH = "/solicitudes";
+export const FILTRO_PROYECTO = "proyecto";
+export const DETALLE_SOLICITUD_PATH = "/solicitudes/:idSolicitud";
 
 export interface SolicitudAlta {
   idProyecto: string;
@@ -9,10 +12,47 @@ export interface SolicitudAlta {
 
 export interface ReciboSolicitud {
   id: string;
+  numero: string;
   idProyecto: string;
   estado: "Ingresado";
   fechaRegistro: string;
   incluyeDatosEnmascarados: boolean;
+}
+
+export interface ResumenSolicitud {
+  id: string;
+  numero: string;
+  idProyecto: string;
+  proyecto: string;
+  idEstado: string;
+  estado: string;
+  fechaRegistro: string;
+}
+
+export interface DetalleSolicitud extends ResumenSolicitud, Omit<SolicitudAlta, "idProyecto"> {
+  incluyeDatosEnmascarados: boolean;
+}
+
+export interface OpcionSolicitud {
+  id: string;
+  nombre: string;
+}
+
+export interface SolicitudEnListado extends ResumenSolicitud {
+  descripcion: string;
+}
+
+export interface ListadoSolicitudes {
+  solicitudes: SolicitudEnListado[];
+  proyectos: OpcionSolicitud[];
+  estados: OpcionSolicitud[];
+}
+
+export function formatearFechaRegistro(fecha: string): string {
+  return new Date(fecha).toLocaleString("es-AR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
 }
 
 export const limitesSolicitud = {

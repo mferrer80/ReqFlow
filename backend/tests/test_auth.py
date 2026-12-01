@@ -423,10 +423,26 @@ def test_project_query_requires_org_role_and_active_organization(
     assert [project["id"] for project in visible.json()] == [str(assigned.id)]
     assert client.get(f"/api/proyectos/{outside_project.id}").status_code == 404
 
+    admin_role = Rol(nombre="Administrador")
+    db_session.add(admin_role)
+    db_session.flush()
+    db_session.add(
+        UsuarioRol(
+            id_usuario=user.id, id_rol=admin_role.id, id_organizacion=other_organization.id
+        )
+    )
+    db_session.commit()
+
+    visible = client.get("/api/proyectos")
+    analyst_projects = client.get("/api/proyectos", params={"soloAnalista": "true"})
+    assert visible.status_code == analyst_projects.status_code == 200
+    assert {project["id"] for project in visible.json()} == {str(assigned.id), str(outside_project.id)}
+    assert [project["id"] for project in analyst_projects.json()] == [str(assigned.id)]
+
     organization.activo = False
     db_session.commit()
 
-    inactive_list = client.get("/api/proyectos")
+    inactive_list = client.get("/api/proyectos", params={"soloAnalista": "true"})
     hidden_inactive_project = client.get(f"/api/proyectos/{assigned.id}")
     missing_project = client.get("/api/proyectos/00000000-0000-0000-0000-000000000001")
     assert inactive_list.status_code == 200

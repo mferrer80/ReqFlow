@@ -17,6 +17,7 @@ const proyectos: Project[] = [
   { id: "baf03140-22ae-48b4-9a2a-23eb41fe86a2", nombre: "Proyecto Dos", descripcion: null },
 ];
 const recibo: ReciboSolicitud = {
+  numero: "SOL000001",
   id: "aef03140-22ae-48b4-9a2a-23eb41fe86a3",
   idProyecto: proyectos[0].id,
   estado: "Ingresado",
@@ -155,7 +156,7 @@ describe("Nueva solicitud", () => {
 
     await act(async () => terminar(respuesta(201, recibo)));
     expect(await screen.findByRole("heading", { name: "Solicitud guardada" })).toHaveFocus();
-    expect(screen.getByText(`Identificador: ${recibo.id}`)).toBeVisible();
+    expect(screen.getByText(`N.º de solicitud: ${recibo.numero}`)).toBeVisible();
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });
