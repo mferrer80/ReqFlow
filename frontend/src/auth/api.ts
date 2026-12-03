@@ -1,6 +1,12 @@
 import type {
+  Aclaracion,
   DetalleSolicitud,
+  EdicionPropuesta,
+  Incidencia,
+  IncidenciaManual,
+  ListadoPropuestas,
   ListadoSolicitudes,
+  Propuesta,
   ReciboSolicitud,
   SolicitudAlta,
 } from "../solicitudes/contrato";
@@ -159,6 +165,82 @@ export function consultarMiSolicitud(id: string, signal: AbortSignal): Promise<D
     signal,
     cache: "no-store",
   });
+}
+
+export function listarPropuestas(idSolicitud: string, signal?: AbortSignal): Promise<ListadoPropuestas> {
+  return request<ListadoPropuestas>(
+    `/api/solicitudes/${encodeURIComponent(idSolicitud)}/propuestas`,
+    { signal, cache: "no-store" },
+  );
+}
+
+export function editarPropuesta(
+  idPropuesta: string,
+  edicion: EdicionPropuesta,
+): Promise<Propuesta> {
+  return request<Propuesta>(`/api/propuestas/${encodeURIComponent(idPropuesta)}`, {
+    method: "PATCH",
+    body: JSON.stringify(edicion),
+  });
+}
+
+export function confirmarPropuesta(
+  idPropuesta: string,
+  version: number,
+  clave: string,
+): Promise<Incidencia> {
+  return request<Incidencia>(
+    `/api/propuestas/${encodeURIComponent(idPropuesta)}/confirmar`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": clave },
+      body: JSON.stringify({ version }),
+    },
+  );
+}
+
+export function descartarPropuesta(
+  idPropuesta: string,
+  version: number,
+  clave: string,
+): Promise<void> {
+  return request<void>(
+    `/api/propuestas/${encodeURIComponent(idPropuesta)}/descartar`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": clave },
+      body: JSON.stringify({ version }),
+    },
+  );
+}
+
+export function registrarIncidenciaManual(
+  idSolicitud: string,
+  datos: IncidenciaManual,
+  clave: string,
+): Promise<Incidencia> {
+  return request<Incidencia>(
+    `/api/solicitudes/${encodeURIComponent(idSolicitud)}/incidencias`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": clave },
+      body: JSON.stringify(datos),
+    },
+  );
+}
+
+export function listarAclaraciones(idSolicitud: string, signal?: AbortSignal): Promise<Aclaracion[]> {
+  return request<Aclaracion[]>(
+    `/api/solicitudes/${encodeURIComponent(idSolicitud)}/aclaraciones`,
+    { signal, cache: "no-store" },
+  );
+}
+
+export function agregarAclaracion(idSolicitud: string, texto: string): Promise<Aclaracion> {
+  return request<Aclaracion>(
+    `/api/solicitudes/${encodeURIComponent(idSolicitud)}/aclaraciones`,
+    { method: "POST", body: JSON.stringify({ texto }) },
+  );
 }
 
 export async function crearSolicitud(datos: SolicitudAlta, clave: string): Promise<ReciboSolicitud> {

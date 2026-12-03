@@ -4,7 +4,8 @@ import { Link, useLocation, useParams } from "react-router";
 
 import { consultarMiSolicitud } from "../auth/api";
 import {
-  formatearFechaRegistro, MIS_SOLICITUDES_PATH, type DetalleSolicitud,
+  formatearFechaRegistro, MIS_SOLICITUDES_PATH, REVISION_PROPUESTA_PATH,
+  type DetalleSolicitud,
 } from "../solicitudes/contrato";
 
 export function SolicitudDetallePage() {
@@ -33,6 +34,16 @@ function SolicitudDetalle({ id }: { id: string }) {
     <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
       <Button component={Link} to={{ pathname: MIS_SOLICITUDES_PATH, search }}>
         Volver a Mis solicitudes
+      </Button>
+      <Button
+        component={Link}
+        to={{
+          pathname: REVISION_PROPUESTA_PATH.replace(":idSolicitud", encodeURIComponent(id)),
+          search,
+        }}
+        variant="contained"
+      >
+        Revisar propuestas
       </Button>
       <Typography variant="h4" component="h1">Detalle de solicitud</Typography>
       {error && <Alert severity="error">{error}</Alert>}

@@ -2,6 +2,7 @@ export const NUEVA_SOLICITUD_PATH = "/solicitudes/nueva";
 export const MIS_SOLICITUDES_PATH = "/mis-solicitudes";
 export const FILTRO_PROYECTO = "proyecto";
 export const DETALLE_SOLICITUD_PATH = `${MIS_SOLICITUDES_PATH}/:idSolicitud`;
+export const REVISION_PROPUESTA_PATH = `${DETALLE_SOLICITUD_PATH}/revision`;
 
 export interface SolicitudAlta {
   idProyecto: string;
@@ -46,6 +47,60 @@ export interface ListadoSolicitudes {
   solicitudes: SolicitudEnListado[];
   proyectos: OpcionSolicitud[];
   estados: OpcionSolicitud[];
+}
+
+export type EstadoPropuesta = "Pendiente" | "Confirmada" | "Descartada";
+
+export interface Propuesta {
+  id: string;
+  idSolicitudInicial: string;
+  titulo: string;
+  tipo: string;
+  descripcion: string;
+  preguntasSugeridas: string[] | null;
+  fechaAnalisis: string;
+  estado: EstadoPropuesta | string;
+  version: number;
+}
+
+export interface ListadoPropuestas {
+  propuestas: Propuesta[];
+}
+
+export interface EdicionPropuesta {
+  version: number;
+  titulo?: string;
+  tipo?: string;
+  descripcion?: string;
+  preguntasSugeridas?: string[] | null;
+}
+
+export interface Incidencia {
+  id: string;
+  idSolicitudInicial: string;
+  idPropuesta: string | null;
+  titulo: string;
+  tipo: string;
+  descripcion: string;
+  estado: string;
+  prioridad: string | null;
+  idResponsable: string | null;
+  fechaRegistro: string;
+}
+
+export interface IncidenciaManual {
+  titulo: string;
+  tipo: string;
+  descripcion: string;
+  prioridad?: string | null;
+}
+
+export interface Aclaracion {
+  id: string;
+  idSolicitudInicial: string;
+  idUsuario: string;
+  texto: string;
+  fechaRegistro: string;
 }
 
 export function formatearFechaRegistro(fecha: string): string {

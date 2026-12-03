@@ -62,12 +62,22 @@ class SolicitudInicial(Base):
 
 class Historial(Base):
     __tablename__ = "historial"
+    __table_args__ = (
+        UniqueConstraint("idUsuario", "claveIdempotencia", name="uq_historial_usuario_clave"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     id_solicitud_inicial: Mapped[UUID] = mapped_column(
         "idSolicitudInicial", Uuid, ForeignKey("solicitud_inicial.id"), nullable=False
     )
     id_usuario: Mapped[UUID] = mapped_column("idUsuario", Uuid, ForeignKey("usuario.id"), nullable=False)
+    id_propuesta: Mapped[UUID | None] = mapped_column(
+        "idPropuesta", Uuid, ForeignKey("propuesta_ia.id")
+    )
+    id_incidencia: Mapped[UUID | None] = mapped_column(
+        "idIncidencia", Uuid, ForeignKey("incidencia.id")
+    )
+    clave_idempotencia: Mapped[UUID | None] = mapped_column("claveIdempotencia", Uuid)
     tipo_accion: Mapped[str] = mapped_column("tipoAccion", String(80), nullable=False)
     fecha_accion: Mapped[datetime] = mapped_column(
         "fechaAccion", DateTime(timezone=True), nullable=False, server_default=func.now()

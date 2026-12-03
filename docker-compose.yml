@@ -35,8 +35,6 @@ services:
       SEED_ANALISTA_TEMPORAL_PASSWORD: ${SEED_ANALISTA_TEMPORAL_PASSWORD-}
     ports:
       - "${API_PORT:-8001}:8000"
-    volumes:
-      - ./backend:/app
     depends_on:
       db:
         condition: service_healthy
