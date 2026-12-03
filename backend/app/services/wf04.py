@@ -1,13 +1,28 @@
+from datetime import timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.clock import utc_now
 from app.core.errors import APIError
 from app.models.solicitudes import Estado, Historial, SolicitudInicial
 from app.models.wf04 import Aclaracion, Incidencia, Propuesta
-from app.schemas.wf04 import AclaracionAlta, IncidenciaManual, PropuestaEditar
+from app.schemas.wf04 import AclaracionAlta, IncidenciaManual, LotePropuestasGeneradas, PropuestaEditar
+from app.services import groq
+from app.services.enmascaramiento import proteger_mensaje
+
+
+ANALISIS_EN_CURSO = "Análisis iniciado"
+ANALISIS_COMPLETADO = "Análisis completado"
+ANALISIS_FALLO_RECUPERABLE = "Análisis fallido recuperable"
+ANALISIS_FALLO_DEFINITIVO = "Análisis fallido definitivo"
+DURACION_RESERVA_ANALISIS = timedelta(seconds=groq.TIEMPO_MAXIMO_GROQ + 20)
+MAX_INTENTOS_ANALISIS = 2
+RESULTADOS_ANALISIS = (
+    ANALISIS_COMPLETADO, ANALISIS_FALLO_RECUPERABLE, ANALISIS_FALLO_DEFINITIVO
+)
 
 
 def _estado_id(db: Session, categoria: str, nombre: str) -> UUID:
@@ -42,6 +57,205 @@ def _clave_en_conflicto() -> APIError:
         "CLAVE_IDEMPOTENCIA_EN_CONFLICTO",
         "La clave de idempotencia ya se usó para otra operación.",
     )
+
+
+def _bloquear_solicitud(db: Session, id_solicitud: UUID) -> SolicitudInicial:
+    solicitud = db.scalar(
+        select(SolicitudInicial)
+        .where(SolicitudInicial.id == id_solicitud)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if solicitud is None:
+        raise APIError(404, "SOLICITUD_NO_ENCONTRADA", "La solicitud no existe.")
+    return solicitud
+
+
+def _reserva_vencida(intento: Historial) -> bool:
+    inicio = intento.fecha_accion
+    if inicio.tzinfo is None:
+        inicio = inicio.replace(tzinfo=timezone.utc)
+    return inicio + DURACION_RESERVA_ANALISIS <= utc_now()
+
+
+def _recuperar_analisis_vencido(db: Session, solicitud: SolicitudInicial) -> bool:
+    intento = db.scalar(
+        select(Historial)
+        .where(
+            Historial.id_solicitud_inicial == solicitud.id,
+            Historial.tipo_accion == ANALISIS_EN_CURSO,
+        )
+        .order_by(Historial.fecha_accion.desc())
+        .limit(1)
+    )
+    if intento is not None:
+        if not _reserva_vencida(intento):
+            return False
+        intento.tipo_accion = ANALISIS_FALLO_RECUPERABLE
+    solicitud.id_estado = _estado_id(db, "solicitud_inicial", "Análisis fallido")
+    return True
+
+
+def _reservar_analisis(
+    db: Session, id_solicitud: UUID, id_usuario: UUID, clave: UUID
+) -> tuple[UUID, str] | None:
+    recuperado = False
+    try:
+        solicitud = _bloquear_solicitud(db, id_solicitud)
+        estado = _estado_nombre(db, solicitud.id_estado)
+        if estado == "En análisis" and _recuperar_analisis_vencido(db, solicitud):
+            db.flush()
+            recuperado = True
+            estado = "Análisis fallido"
+        anterior = _buscar_historial_clave(db, id_usuario, clave)
+        if anterior is not None:
+            if anterior.id_solicitud_inicial != id_solicitud or anterior.tipo_accion not in (
+                ANALISIS_EN_CURSO, *RESULTADOS_ANALISIS
+            ):
+                raise _clave_en_conflicto()
+            if anterior.tipo_accion == ANALISIS_COMPLETADO:
+                db.commit()
+                return None
+            if anterior.tipo_accion != ANALISIS_EN_CURSO:
+                raise APIError(
+                    409, "INTENTO_ANALISIS_FINALIZADO",
+                    "Ese intento ya finalizó. Usá una clave nueva si el análisis admite un reintento.",
+                )
+
+        if estado == "En análisis":
+            raise APIError(409, "ANALISIS_EN_CURSO", "La solicitud ya se está analizando.")
+        acciones = db.scalars(
+            select(Historial.tipo_accion).where(
+                Historial.id_solicitud_inicial == id_solicitud,
+                Historial.tipo_accion.in_(RESULTADOS_ANALISIS),
+            ).limit(MAX_INTENTOS_ANALISIS)
+        ).all()
+        if ANALISIS_COMPLETADO in acciones:
+            raise APIError(409, "ANALISIS_YA_REALIZADO", "La solicitud ya fue analizada.")
+        if estado not in {"Ingresado", "Análisis fallido"}:
+            raise APIError(
+                409, "ANALISIS_NO_PERMITIDO", "El estado de la solicitud no permite el análisis."
+            )
+        if len(acciones) >= MAX_INTENTOS_ANALISIS or ANALISIS_FALLO_DEFINITIVO in acciones:
+            raise APIError(
+                409, "ANALISIS_SIN_REINTENTOS",
+                "No quedan reintentos de análisis. Podés continuar con el registro manual.",
+            )
+        existente = db.scalar(
+            select(Propuesta.id)
+            .where(Propuesta.id_solicitud_inicial == id_solicitud)
+            .limit(1)
+        )
+        if existente is not None:
+            raise APIError(409, "ANALISIS_YA_REALIZADO", "La solicitud ya tiene propuestas.")
+
+        groq.verificar_configuracion()
+        texto, _ = proteger_mensaje(solicitud.msj_original)
+        solicitud.id_estado = _estado_id(db, "solicitud_inicial", "En análisis")
+        intento = Historial(
+            id_solicitud_inicial=id_solicitud,
+            id_usuario=id_usuario,
+            clave_idempotencia=clave,
+            tipo_accion=ANALISIS_EN_CURSO,
+            fecha_accion=utc_now(),
+        )
+        db.add(intento)
+        db.flush()
+        id_intento = intento.id
+        db.commit()
+        return id_intento, texto
+    except IntegrityError:
+        db.rollback()
+        if _buscar_historial_clave(db, id_usuario, clave) is not None:
+            raise _clave_en_conflicto() from None
+        raise
+    except APIError:
+        if recuperado:
+            db.commit()
+        else:
+            db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _cerrar_analisis(
+    db: Session,
+    id_solicitud: UUID,
+    id_intento: UUID,
+    lote: LotePropuestasGeneradas | None = None,
+    *,
+    recuperable: bool = True,
+) -> None:
+    try:
+        solicitud = _bloquear_solicitud(db, id_solicitud)
+        intento = db.get(Historial, id_intento, populate_existing=True)
+        if (
+            intento is None
+            or intento.tipo_accion != ANALISIS_EN_CURSO
+            or _estado_nombre(db, solicitud.id_estado) != "En análisis"
+        ):
+            raise APIError(
+                409, "ANALISIS_VENCIDO", "El intento de análisis ya no está vigente."
+            )
+        if _reserva_vencida(intento):
+            intento.tipo_accion = ANALISIS_FALLO_RECUPERABLE
+            solicitud.id_estado = _estado_id(db, "solicitud_inicial", "Análisis fallido")
+            db.commit()
+            raise APIError(409, "ANALISIS_VENCIDO", "El intento de análisis ya no está vigente.")
+
+        if lote is None:
+            intento.tipo_accion = (
+                ANALISIS_FALLO_RECUPERABLE if recuperable else ANALISIS_FALLO_DEFINITIVO
+            )
+            estado = "Análisis fallido"
+        else:
+            if lote.propuestas:
+                pendiente = _estado_id(db, "propuesta", "Pendiente")
+                db.add_all([
+                    Propuesta(
+                        id_solicitud_inicial=id_solicitud,
+                        titulo=propuesta.titulo,
+                        tipo=propuesta.tipo,
+                        descripcion=propuesta.descripcion,
+                        preguntas_sugeridas=propuesta.preguntasSugeridas,
+                        id_estado=pendiente,
+                        version=1,
+                    )
+                    for propuesta in lote.propuestas
+                ])
+            intento.tipo_accion = ANALISIS_COMPLETADO
+            estado = "En revisión"
+        solicitud.id_estado = _estado_id(db, "solicitud_inicial", estado)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
+def analizar_solicitud(db: Session, id_solicitud: UUID, id_usuario: UUID, clave: UUID) -> bool:
+    reserva = _reservar_analisis(db, id_solicitud, id_usuario, clave)
+    if reserva is None:
+        return False
+
+    id_intento, texto = reserva
+    try:
+        lote = groq.generar_propuestas(texto)
+    except groq.ErrorGroq as error:
+        _cerrar_analisis(db, id_solicitud, id_intento, recuperable=error.recuperable)
+        raise
+
+    try:
+        _cerrar_analisis(db, id_solicitud, id_intento, lote)
+    except SQLAlchemyError:
+        try:
+            _cerrar_analisis(db, id_solicitud, id_intento)
+        except (APIError, SQLAlchemyError):
+            # Si no se puede cerrar, la reserva vence y permite recuperar la solicitud.
+            pass
+        raise APIError(500, "ERROR_INTERNO", "Ocurrió un error interno.") from None
+    return bool(lote.propuestas)
 
 
 def _propuesta_ya_decidida() -> APIError:
@@ -314,15 +528,10 @@ def registrar_incidencia_manual(
             db.commit()
             return existente, False
 
-        solicitud = db.scalar(
-            select(SolicitudInicial)
-            .where(SolicitudInicial.id == id_solicitud)
-            .with_for_update()
-        )
-        if solicitud is None:
-            raise APIError(404, "SOLICITUD_NO_ENCONTRADA", "La solicitud no existe.")
-
+        solicitud = _bloquear_solicitud(db, id_solicitud)
         estado_solicitud = _estado_nombre(db, solicitud.id_estado)
+        if estado_solicitud == "En análisis" and _recuperar_analisis_vencido(db, solicitud):
+            estado_solicitud = "Análisis fallido"
         if estado_solicitud == "Revisión finalizada":
             raise APIError(
                 409,

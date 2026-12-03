@@ -110,6 +110,9 @@ describe("flujo de autenticación", () => {
             idEstado: estado.id,
             estado: estado.nombre,
             fechaRegistro: "2026-11-30T12:00:00Z",
+            totalPropuestas: 0,
+            propuestasPendientes: 0,
+            tieneIncidenciaManual: false,
           })),
         });
       }

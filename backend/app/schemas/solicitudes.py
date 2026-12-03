@@ -65,6 +65,9 @@ class DetalleSolicitud(ResumenSolicitud):
 
 class SolicitudEnListado(ResumenSolicitud):
     descripcion: str
+    totalPropuestas: int
+    propuestasPendientes: int
+    tieneIncidenciaManual: bool
 
     @field_validator("descripcion")
     @classmethod

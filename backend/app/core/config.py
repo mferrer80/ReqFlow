@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import ipaddress
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from ipaddress import IPv4Network, IPv6Network
 from urllib.parse import urlsplit
+
+
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
 
 
 def _required(name: str) -> str:
@@ -60,6 +63,9 @@ class Settings:
     trusted_proxies: tuple[IPv4Network | IPv6Network, ...]
     session_cookie_secure: bool
     session_cookie_name: str = "reqflow_session"
+    groq_api_key: str | None = field(default=None, repr=False)
+    groq_model: str = DEFAULT_GROQ_MODEL
+    groq_enabled: bool = False
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -90,6 +96,10 @@ class Settings:
         if secure_value not in {"true", "false"}:
             raise RuntimeError("SESSION_COOKIE_SECURE debe ser true o false.")
 
+        groq_enabled = os.getenv("GROQ_ENABLED", "false").strip().lower()
+        if groq_enabled not in {"true", "false"}:
+            raise RuntimeError("GROQ_ENABLED debe ser true o false.")
+
         return cls(
             password_min_length=_integer("PASSWORD_MIN_LENGTH"),
             session_idle_minutes=_integer("SESSION_IDLE_MINUTES"),
@@ -101,6 +111,9 @@ class Settings:
             allowed_origins=origins,
             trusted_proxies=trusted_proxies,
             session_cookie_secure=secure_value == "true",
+            groq_api_key=os.getenv("GROQ_API_KEY", "").strip() or None,
+            groq_model=os.getenv("GROQ_MODEL", "").strip() or DEFAULT_GROQ_MODEL,
+            groq_enabled=groq_enabled == "true",
         )
 
 

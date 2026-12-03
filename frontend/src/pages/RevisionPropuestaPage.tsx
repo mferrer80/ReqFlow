@@ -23,30 +23,33 @@ import { Link, useLocation, useParams } from "react-router";
 
 import {
   agregarAclaracion,
+  analizarSolicitud,
+  ApiError,
   confirmarPropuesta,
   consultarMiSolicitud,
   descartarPropuesta,
   editarPropuesta,
   listarAclaraciones,
+  listarIncidencias,
   listarPropuestas,
   registrarIncidenciaManual,
-  type ApiError,
 } from "../auth/api";
 import { useAuth } from "../auth/AuthContext";
 import {
   formatearFechaRegistro,
   MIS_SOLICITUDES_PATH,
+  permiteContinuidadManual,
   type Aclaracion,
   type DetalleSolicitud,
   type EdicionPropuesta,
   type Incidencia,
-  type IncidenciaManual,
   type Propuesta,
 } from "../solicitudes/contrato";
 
 interface DatosRevision {
   solicitud: DetalleSolicitud;
   propuestas: Propuesta[];
+  incidencias: Incidencia[];
   aclaraciones: Aclaracion[];
 }
 
@@ -57,10 +60,14 @@ interface BorradorPropuesta {
   preguntasSugeridas: string;
 }
 
-const ESTADOS_CONTINUIDAD_MANUAL = new Set([
-  "Ingresado",
-  "Análisis fallido",
-  "En revisión",
+const FALLOS_REINTENTABLES_ANALISIS = new Set([
+  "IA_LIMITE_TEMPORAL",
+  "IA_NO_DISPONIBLE",
+  "IA_PRESUPUESTO_AGOTADO",
+  "IA_RESPUESTA_INVALIDA",
+  "IA_TIEMPO_AGOTADO",
+  "ANALISIS_VENCIDO",
+  "INTENTO_ANALISIS_FINALIZADO",
 ]);
 
 function crearClaveIdempotencia(): string {
@@ -92,7 +99,8 @@ export function RevisionPropuestaPage() {
 
 function RevisionPropuesta({ id }: { id: string }) {
   const { session } = useAuth();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
+  const desdeListado = state?.desdeListado === true;
   const [datos, setDatos] = useState<DatosRevision | null>(null);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
@@ -102,18 +110,21 @@ function RevisionPropuesta({ id }: { id: string }) {
   const [propuestaEnEdicion, setPropuestaEnEdicion] = useState<string | null>(null);
   const [borrador, setBorrador] = useState<BorradorPropuesta | null>(null);
   const [propuestaOcupada, setPropuestaOcupada] = useState<string | null>(null);
-  const [incidenciasCreadas, setIncidenciasCreadas] = useState<Incidencia[]>([]);
-  const [incidenciaManual, setIncidenciaManual] = useState<IncidenciaManual>({
+  const [incidenciaManual, setIncidenciaManual] = useState({
     titulo: "",
     tipo: "",
     descripcion: "",
-    prioridad: "",
+    prioridad: "Media",
   });
   const [guardandoManual, setGuardandoManual] = useState(false);
   const [textoAclaracion, setTextoAclaracion] = useState("");
   const [guardandoAclaracion, setGuardandoAclaracion] = useState(false);
   const [descartarObjetivo, setDescartarObjetivo] = useState<Propuesta | null>(null);
   const clavesOperacion = useRef(new Map<string, string>());
+  const analisisEnCurso = useRef(false);
+  const [analizando, setAnalizando] = useState(false);
+  const [analisisBloqueado, setAnalisisBloqueado] = useState(false);
+  const [esperaReintento, setEsperaReintento] = useState(0);
 
   const clavePara = (operacion: string) => {
     const existente = clavesOperacion.current.get(operacion);
@@ -130,11 +141,12 @@ function RevisionPropuesta({ id }: { id: string }) {
     void Promise.all([
       consultarMiSolicitud(id, controller.signal),
       listarPropuestas(id, controller.signal),
+      listarIncidencias(id, controller.signal),
       listarAclaraciones(id, controller.signal),
     ])
-      .then(([solicitud, listado, aclaraciones]) => {
+      .then(([solicitud, listado, incidencias, aclaraciones]) => {
         if (controller.signal.aborted) return;
-        setDatos({ solicitud, propuestas: listado.propuestas, aclaraciones });
+        setDatos({ solicitud, propuestas: listado.propuestas, incidencias, aclaraciones });
       })
       .catch((caught: unknown) => {
         if (!controller.signal.aborted) {
@@ -147,6 +159,12 @@ function RevisionPropuesta({ id }: { id: string }) {
     return () => controller.abort();
   }, [id, recarga]);
 
+  useEffect(() => {
+    if (!esperaReintento) return;
+    const timer = window.setTimeout(() => setEsperaReintento(0), esperaReintento * 1000);
+    return () => window.clearTimeout(timer);
+  }, [esperaReintento]);
+
   const propuestas = datos?.propuestas ?? [];
   const pendientes = useMemo(
     () => propuestas.filter((propuesta) => propuesta.estado === "Pendiente"),
@@ -154,8 +172,49 @@ function RevisionPropuesta({ id }: { id: string }) {
   );
   const decididas = propuestas.length - pendientes.length;
   const puedeRegistrarManual = Boolean(
-    datos && pendientes.length === 0 && ESTADOS_CONTINUIDAD_MANUAL.has(datos.solicitud.estado),
+    datos && permiteContinuidadManual(datos.solicitud.estado, pendientes.length),
   );
+  const estadoSolicitud = datos?.solicitud.estado;
+  const puedeAnalizar = !analisisBloqueado && propuestas.length === 0 && (
+    estadoSolicitud === "Ingresado" || estadoSolicitud === "Análisis fallido"
+  );
+
+  const analizar = async () => {
+    if (!puedeAnalizar || analisisEnCurso.current || guardandoManual || esperaReintento) return;
+    const operacion = `analizar:${id}`;
+    analisisEnCurso.current = true;
+    setAnalizando(true);
+    setErrorAccion(null);
+    setAviso(null);
+    try {
+      const { propuestas } = await analizarSolicitud(id, clavePara(operacion));
+      clavesOperacion.current.delete(operacion);
+      setAnalisisBloqueado(true);
+      setAviso(propuestas.length > 0
+        ? "El análisis finalizó. Revisá las propuestas generadas."
+        : "La IA no generó propuestas. Podés continuar con el registro manual.");
+      setCargando(true);
+      setRecarga((actual) => actual + 1);
+    } catch (caught) {
+      const mensaje = caught instanceof Error ? caught.message : "No se pudo completar el análisis.";
+      if (
+        caught instanceof ApiError && caught.code !== "ERROR_INTERNO" &&
+        !(caught.code === "ERROR_HTTP" && caught.status >= 500)
+      ) {
+        const enCurso = caught.code === "ANALISIS_EN_CURSO";
+        const puedeReintentar = estadoSolicitud === "Ingresado" && FALLOS_REINTENTABLES_ANALISIS.has(caught.code);
+        if (!enCurso) clavesOperacion.current.delete(operacion);
+        setAnalisisBloqueado(!enCurso && !puedeReintentar);
+        setEsperaReintento(puedeReintentar ? caught.retryAfterSeconds ?? 0 : 0);
+        setCargando(true);
+        setRecarga((actual) => actual + 1);
+      }
+      setErrorAccion(mensaje);
+    } finally {
+      analisisEnCurso.current = false;
+      setAnalizando(false);
+    }
+  };
 
   const recargarCanonico = (mensaje: string) => {
     setPropuestaEnEdicion(null);
@@ -203,15 +262,12 @@ function RevisionPropuesta({ id }: { id: string }) {
     setErrorAccion(null);
     setAviso(null);
     try {
-      const resultado = await confirmarPropuesta(
+      await confirmarPropuesta(
         propuesta.id,
         propuesta.version,
         clavePara(`confirmar:${propuesta.id}:${propuesta.version}`),
       );
       clavesOperacion.current.delete(`confirmar:${propuesta.id}:${propuesta.version}`);
-      setIncidenciasCreadas((actuales) => actuales.some(({ id: actualId }) => actualId === resultado.id)
-        ? actuales
-        : [...actuales, resultado]);
       setAviso("La propuesta se confirmó y el servidor registró la incidencia.");
       setRecarga((actual) => actual + 1);
     } catch (caught) {
@@ -254,28 +310,26 @@ function RevisionPropuesta({ id }: { id: string }) {
 
   const registrarManual = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!incidenciaManual.titulo.trim() || !incidenciaManual.tipo.trim() || !incidenciaManual.descripcion.trim()) {
-      setErrorAccion("Completá el título, el tipo y la descripción con texto.");
+    if (analisisEnCurso.current) return;
+    if (!incidenciaManual.titulo.trim() || !incidenciaManual.tipo || !incidenciaManual.descripcion.trim()) {
+      setErrorAccion("Completá el título y la descripción, y seleccioná un tipo.");
       return;
     }
     setGuardandoManual(true);
     setErrorAccion(null);
     setAviso(null);
     try {
-      const resultado = await registrarIncidenciaManual(
+      await registrarIncidenciaManual(
         id,
         {
           titulo: incidenciaManual.titulo.trim(),
-          tipo: incidenciaManual.tipo.trim(),
+          tipo: incidenciaManual.tipo,
           descripcion: incidenciaManual.descripcion.trim(),
-          prioridad: incidenciaManual.prioridad?.trim() || null,
+          prioridad: incidenciaManual.prioridad,
         },
         clavePara(`incidencia-manual:${id}`),
       );
       clavesOperacion.current.delete(`incidencia-manual:${id}`);
-      setIncidenciasCreadas((actuales) => actuales.some(({ id: actualId }) => actualId === resultado.id)
-        ? actuales
-        : [...actuales, resultado]);
       setAviso("La incidencia manual quedó registrada y la revisión finalizó.");
       setRecarga((actual) => actual + 1);
     } catch (caught) {
@@ -326,10 +380,13 @@ function RevisionPropuesta({ id }: { id: string }) {
     <Stack spacing={2} sx={{ alignItems: "stretch", minWidth: 0 }}>
       <Button
         component={Link}
-        to={{ pathname: `${MIS_SOLICITUDES_PATH}/${encodeURIComponent(id)}`, search }}
+        to={{
+          pathname: desdeListado ? MIS_SOLICITUDES_PATH : `${MIS_SOLICITUDES_PATH}/${encodeURIComponent(id)}`,
+          search,
+        }}
         sx={{ alignSelf: "flex-start" }}
       >
-        Volver al detalle de solicitud
+        {desdeListado ? "Volver a Mis solicitudes" : "Volver al detalle de solicitud"}
       </Button>
       <Typography variant="h4" component="h1">Revisión de propuestas</Typography>
       {errorCarga && (
@@ -361,6 +418,22 @@ function RevisionPropuesta({ id }: { id: string }) {
                 </Box>
                 <Chip label={datos.solicitud.estado} color={datos.solicitud.estado === "Revisión finalizada" ? "success" : "default"} />
               </Stack>
+              {puedeAnalizar && (
+                <Button
+                  variant="contained"
+                  disabled={analizando || guardandoManual || esperaReintento > 0}
+                  onClick={() => void analizar()}
+                  sx={{ alignSelf: "flex-start" }}
+                >
+                  Analizar con IA
+                </Button>
+              )}
+              {(analizando || estadoSolicitud === "En análisis") && (
+                <Typography role="status">Analizando solicitud...</Typography>
+              )}
+              {puedeAnalizar && esperaReintento > 0 && (
+                <Typography role="status">Esperá unos segundos antes de reintentar.</Typography>
+              )}
               <Typography role="status" aria-live="polite">
                 {propuestas.length === 0
                   ? "No hay propuestas para decidir."
@@ -385,7 +458,7 @@ function RevisionPropuesta({ id }: { id: string }) {
           {propuestas.length === 0 ? (
             <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
               <Typography>
-                No hay propuestas registradas para esta solicitud. No se muestran resultados generados por IA.
+                No hay propuestas registradas para esta solicitud.
               </Typography>
             </Paper>
           ) : (
@@ -532,13 +605,23 @@ function RevisionPropuesta({ id }: { id: string }) {
                     fullWidth
                   />
                   <TextField
+                    select
+                    id="tipo-incidencia-manual"
                     label="Tipo"
                     value={incidenciaManual.tipo}
                     onChange={(event) => setIncidenciaManual({ ...incidenciaManual, tipo: event.target.value })}
                     required
                     disabled={guardandoManual}
                     fullWidth
-                  />
+                    slotProps={{ inputLabel: { shrink: true }, select: { native: true } }}
+                  >
+                    <option value="" disabled>Seleccioná un tipo</option>
+                    <option value="Consulta funcional">Consulta funcional</option>
+                    <option value="Informe de error">Informe de error</option>
+                    <option value="Solicitud de mejora">Solicitud de mejora</option>
+                    <option value="Solicitud de Nueva funcionalidad">Solicitud de Nueva funcionalidad</option>
+                    <option value="Cambio de configuración">Cambio de configuración</option>
+                  </TextField>
                   <TextField
                     label="Descripción"
                     value={incidenciaManual.descripcion}
@@ -550,13 +633,20 @@ function RevisionPropuesta({ id }: { id: string }) {
                     fullWidth
                   />
                   <TextField
-                    label="Prioridad (opcional)"
-                    value={incidenciaManual.prioridad ?? ""}
+                    select
+                    id="prioridad-incidencia-manual"
+                    label="Prioridad"
+                    value={incidenciaManual.prioridad}
                     onChange={(event) => setIncidenciaManual({ ...incidenciaManual, prioridad: event.target.value })}
                     disabled={guardandoManual}
                     fullWidth
-                  />
-                  <Button type="submit" variant="contained" disabled={guardandoManual} sx={{ alignSelf: "flex-start" }}>
+                    slotProps={{ select: { native: true } }}
+                  >
+                    <option value="Alta">Alta</option>
+                    <option value="Media">Media</option>
+                    <option value="Baja">Baja</option>
+                  </TextField>
+                  <Button type="submit" variant="contained" disabled={guardandoManual || analizando} sx={{ alignSelf: "flex-start" }}>
                     {guardandoManual ? "Registrando…" : "Registrar incidencia manual"}
                   </Button>
                 </Stack>
@@ -564,7 +654,7 @@ function RevisionPropuesta({ id }: { id: string }) {
             </Paper>
           )}
 
-          {incidenciasCreadas.map((incidencia) => (
+          {datos.incidencias.map((incidencia) => (
             <IncidenciaConfirmada key={incidencia.id} incidencia={incidencia} />
           ))}
 
@@ -637,13 +727,17 @@ function RevisionPropuesta({ id }: { id: string }) {
 }
 
 function IncidenciaConfirmada({ incidencia }: { incidencia: Incidencia }) {
+  const idTitulo = `incidencia-registrada-${incidencia.id}`;
   return (
-    <Paper component="section" aria-labelledby="incidencia-creada-titulo" variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderColor: "success.main" }}>
-      <Typography id="incidencia-creada-titulo" variant="h5" component="h2" gutterBottom>
-        Incidencia registrada
+    <Paper component="section" aria-labelledby={idTitulo} variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderColor: "success.main" }}>
+      <Typography id={idTitulo} variant="h5" component="h2" gutterBottom>
+        {incidencia.idPropuesta === null ? "Incidencia manual registrada" : "Incidencia registrada"}
       </Typography>
+      <Typography variant="h6" component="h3" sx={{ overflowWrap: "anywhere" }}>{incidencia.titulo}</Typography>
       <Typography><strong>Identificador:</strong> {incidencia.id}</Typography>
       <Typography><strong>Estado:</strong> {incidencia.estado}</Typography>
+      <Typography><strong>Tipo:</strong> {incidencia.tipo}</Typography>
+      {incidencia.prioridad !== null && <Typography><strong>Prioridad:</strong> {incidencia.prioridad}</Typography>}
       <Button disabled aria-describedby={`detalle-incidencia-pendiente-${incidencia.id}`} sx={{ mt: 1 }}>
         Abrir detalle
       </Button>

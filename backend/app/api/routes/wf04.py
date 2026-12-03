@@ -12,7 +12,7 @@ from app.core.errors import APIError
 from app.db.session import get_db
 from app.models.auth import Proyecto
 from app.models.solicitudes import Estado, SolicitudInicial
-from app.models.wf04 import Aclaracion, Propuesta
+from app.models.wf04 import Aclaracion, Incidencia, Propuesta
 from app.schemas.wf04 import (
     AclaracionAlta,
     AclaracionOut,
@@ -25,6 +25,7 @@ from app.schemas.wf04 import (
 )
 from app.services.wf04 import (
     agregar_aclaracion,
+    analizar_solicitud,
     confirmar_propuesta,
     descartar_propuesta,
     editar_propuesta,
@@ -68,8 +69,11 @@ def _propuesta_visible(db: Session, id_usuario: UUID, id_propuesta: UUID) -> Pro
     return propuesta
 
 
-def _incidencia_out(db: Session, incidencia) -> IncidenciaOut:
-    nombre_estado = db.scalar(select(Estado.nombre).where(Estado.id == incidencia.id_estado))
+def _incidencia_out(
+    db: Session, incidencia: Incidencia, nombre_estado: str | None = None
+) -> IncidenciaOut:
+    if nombre_estado is None:
+        nombre_estado = db.scalar(select(Estado.nombre).where(Estado.id == incidencia.id_estado))
     if nombre_estado is None:
         raise APIError(500, "ERROR_INTERNO", "Ocurrió un error interno.")
     return IncidenciaOut(
@@ -86,17 +90,7 @@ def _incidencia_out(db: Session, incidencia) -> IncidenciaOut:
     )
 
 
-@router.get(
-    "/api/solicitudes/{id_solicitud}/propuestas",
-    response_model=ListadoPropuestas,
-    responses={401: {"description": "Sesión requerida o inválida"}, 403: {"description": "Rol no permitido"}, 404: {"description": "Solicitud inexistente o no accesible"}},
-)
-def listar_propuestas(
-    id_solicitud: UUID,
-    contexto: Annotated[AuthContext, Depends(require_analista)],
-    db: Annotated[Session, Depends(get_db)],
-) -> ListadoPropuestas:
-    _solicitud_visible(db, contexto.user.id, id_solicitud)
+def _listado_propuestas(db: Session, id_solicitud: UUID) -> ListadoPropuestas:
     filas = db.execute(
         select(Propuesta, Estado.nombre)
         .join(Estado, Estado.id == Propuesta.id_estado)
@@ -122,6 +116,50 @@ def listar_propuestas(
             for propuesta, estado in filas
         ]
     )
+
+
+@router.get(
+    "/api/solicitudes/{id_solicitud}/propuestas",
+    response_model=ListadoPropuestas,
+    responses={401: {"description": "Sesión requerida o inválida"}, 403: {"description": "Rol no permitido"}, 404: {"description": "Solicitud inexistente o no accesible"}},
+)
+def listar_propuestas(
+    id_solicitud: UUID,
+    contexto: Annotated[AuthContext, Depends(require_analista)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ListadoPropuestas:
+    _solicitud_visible(db, contexto.user.id, id_solicitud)
+    return _listado_propuestas(db, id_solicitud)
+
+
+@router.post(
+    "/api/solicitudes/{id_solicitud}/analizar",
+    response_model=ListadoPropuestas,
+    status_code=201,
+    responses={
+        200: {"model": ListadoPropuestas, "description": "Resultado vacío o análisis ya completado con la misma clave"},
+        401: {"description": "Sesión requerida o inválida"},
+        403: {"description": "Rol no permitido o análisis deshabilitado"},
+        404: {"description": "Solicitud inexistente o no accesible"},
+        409: {"description": "Estado incompatible, análisis en curso o conflicto de idempotencia"},
+        422: {"description": "Identificador o clave inválida"},
+        429: {"description": "Límite temporal de uso"},
+        502: {"description": "Respuesta inválida o análisis rechazado"},
+        503: {"description": "IA no disponible, sin configurar o con el límite de gasto alcanzado"},
+        504: {"description": "Tiempo de espera agotado"},
+    },
+)
+def analizar_solicitud_endpoint(
+    id_solicitud: UUID,
+    respuesta: Response,
+    clave: Annotated[UUID, Header(alias="Idempotency-Key")],
+    contexto: Annotated[AuthContext, Depends(require_analista)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ListadoPropuestas:
+    _solicitud_visible(db, contexto.user.id, id_solicitud)
+    if not analizar_solicitud(db, id_solicitud, contexto.user.id, clave):
+        respuesta.status_code = 200
+    return _listado_propuestas(db, id_solicitud)
 
 
 @router.patch(
@@ -191,6 +229,26 @@ def descartar_propuesta_endpoint(
     _propuesta_visible(db, contexto.user.id, id_propuesta)
     descartar_propuesta(db, id_propuesta, contexto.user.id, decision.version, clave)
     return Response(status_code=204)
+
+
+@router.get(
+    "/api/solicitudes/{id_solicitud}/incidencias",
+    response_model=list[IncidenciaOut],
+    responses={401: {"description": "Sesión requerida o inválida"}, 403: {"description": "Rol no permitido"}, 404: {"description": "Solicitud inexistente o no accesible"}},
+)
+def listar_incidencias(
+    id_solicitud: UUID,
+    contexto: Annotated[AuthContext, Depends(require_analista)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[IncidenciaOut]:
+    _solicitud_visible(db, contexto.user.id, id_solicitud)
+    filas = db.execute(
+        select(Incidencia, Estado.nombre)
+        .join(Estado, Estado.id == Incidencia.id_estado)
+        .where(Incidencia.id_solicitud_inicial == id_solicitud)
+        .order_by(Incidencia.fecha_registro, Incidencia.id)
+    )
+    return [_incidencia_out(db, incidencia, estado) for incidencia, estado in filas]
 
 
 @router.post(

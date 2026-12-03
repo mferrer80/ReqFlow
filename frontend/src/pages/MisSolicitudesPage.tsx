@@ -7,7 +7,8 @@ import { generatePath, Link, useSearchParams } from "react-router";
 
 import { listarMisSolicitudes } from "../auth/api";
 import {
-  DETALLE_SOLICITUD_PATH, FILTRO_PROYECTO, formatearFechaRegistro, type ListadoSolicitudes,
+  DETALLE_SOLICITUD_PATH, FILTRO_PROYECTO, REVISION_PROPUESTA_PATH, formatearFechaRegistro,
+  type ListadoSolicitudes,
 } from "../solicitudes/contrato";
 
 const columnas = [
@@ -15,6 +16,7 @@ const columnas = [
   { campo: "descripcion", titulo: "Descripción" },
   { campo: "proyecto", titulo: "Proyecto" },
   { campo: "estado", titulo: "Estado actual" },
+  { campo: "totalPropuestas", titulo: "Propuestas" },
   { campo: "fechaRegistro", titulo: "Fecha de registro" },
 ] as const;
 type Columna = (typeof columnas)[number]["campo"];
@@ -74,9 +76,14 @@ export function MisSolicitudesPage() {
   }) ?? [];
   solicitudes.sort((a, b) => {
     const { campo, direccion } = orden;
-    const diferencia = campo === "fechaRegistro"
-      ? Date.parse(a.fechaRegistro) - Date.parse(b.fechaRegistro)
-      : compararTexto(a[campo] ?? "", b[campo] ?? "");
+    let diferencia: number;
+    if (campo === "fechaRegistro") {
+      diferencia = Date.parse(a.fechaRegistro) - Date.parse(b.fechaRegistro);
+    } else if (campo === "totalPropuestas") {
+      diferencia = a.totalPropuestas - b.totalPropuestas;
+    } else {
+      diferencia = compararTexto(a[campo] ?? "", b[campo] ?? "");
+    }
     return direccion === "asc" ? diferencia : -diferencia;
   });
 
@@ -173,6 +180,26 @@ export function MisSolicitudesPage() {
                       </TableCell>
                       <TableCell>{solicitud.proyecto}</TableCell>
                       <TableCell>{solicitud.estado}</TableCell>
+                      <TableCell>
+                        <MuiLink
+                          component={Link}
+                          to={{
+                            pathname: generatePath(REVISION_PROPUESTA_PATH, { idSolicitud: solicitud.id }),
+                            search: filtros.toString(),
+                          }}
+                          state={{ desdeListado: true }}
+                        >
+                          Revisar propuestas
+                        </MuiLink>
+                        <Typography variant="body2" color="text.secondary">
+                          {solicitud.totalPropuestas === 0 ? "Sin propuestas" : (
+                            <>
+                              {solicitud.totalPropuestas} {solicitud.totalPropuestas === 1 ? "propuesta" : "propuestas"} ·{" "}
+                              {solicitud.propuestasPendientes} {solicitud.propuestasPendientes === 1 ? "pendiente" : "pendientes"}
+                            </>
+                          )}
+                        </Typography>
+                      </TableCell>
                       <TableCell>{formatearFechaRegistro(solicitud.fechaRegistro)}</TableCell>
                     </TableRow>
                   ))}

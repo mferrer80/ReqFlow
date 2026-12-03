@@ -2,7 +2,7 @@
 
 Al 30 de noviembre de 2026, `develop` contiene **WF-01 Inicio de sesión** y **WF-03 Nueva solicitud**, integrados en los PR #2 (`0dde7c8`) y #3 (`00b0994`). La rama `feature/mis-solicitudes` incorpora **WF-02 Mis solicitudes**, con listado, filtros y detalle de solicitudes propias. El [manual de usuario](manual-de-usuario.md) describe el recorrido de esa rama.
 
-Al 3 de diciembre de 2026, el checkout de `feature/wf-04` contiene implementación local de **WF-04 Revisión de propuestas** en backend y frontend, aún sin commit. Esta sección describe el código presente en el checkout, no una integración publicada.
+Al 3 de diciembre de 2026, el checkout de `feature/wf-04` contiene la implementación local de **WF-04 Revisión de propuestas** en backend y frontend, aún sin commit. La prueba integral con Groq real pasó los 11 casos. El cierre de WF-04 queda pendiente de confirmación.
 
 ## WF-01 Inicio de sesión y proyectos
 
@@ -60,6 +60,7 @@ El backend expone estas operaciones:
 
 | Método y ruta | Comportamiento y respuestas relevantes |
 | --- | --- |
+| `POST /api/solicitudes/{id}/analizar` | Solicita el análisis con IA mediante `Idempotency-Key` UUID y sin cuerpo. Devuelve `201` con las propuestas pendientes, o `200` si el resultado es vacío o se repite la clave de un análisis exitoso. |
 | `GET /api/solicitudes/{id}/propuestas` | Lista las propuestas visibles y sus estados. Devuelve `404` para solicitud no accesible o inexistente. |
 | `PATCH /api/propuestas/{id}` | Edita título, tipo, descripción o preguntas sugeridas con `version`. Un conflicto o una propuesta ya decidida devuelve `409`. |
 | `POST /api/propuestas/{id}/confirmar` | Requiere `version` y `Idempotency-Key` UUID. Devuelve `201` al crear la incidencia o `200` al devolver la existente de un reintento. |
@@ -68,13 +69,17 @@ El backend expone estas operaciones:
 | `GET /api/solicitudes/{id}/aclaraciones` | Lista las aclaraciones accesibles. |
 | `POST /api/solicitudes/{id}/aclaraciones` | Agrega una aclaración atribuida a la sesión actual; devuelve `201`. |
 
-Las operaciones requieren sesión y el rol **Analista**. El backend limita la solicitud al Analista que la registró y a los proyectos donde conserva acceso. El código actual no autoriza al Administrador en estas rutas, aunque A8 y WF-04 del PDF incluyen Analista y Administrador; hay que alinear este punto antes de afirmar conformidad completa con el PDF. La Delimitación MVP Funcional enlazada al final no se pudo volver a consultar en esta sesión.
+Las operaciones requieren sesión y el rol **Analista**. El backend limita el acceso al Analista que registró la solicitud y conserva acceso al proyecto, de acuerdo con la delimitación vigente del MVP.
 
 Las migraciones aditivas `f20261202wf04_revision` y `g20261202propuesta_ia` crean el esquema y dejan la tabla como `propuesta_ia`; las incidencias y decisiones se guardan con historial en transacciones. Editar incrementa `version`; confirmar y descartar bloquean la solicitud y propuesta, y la restricción única sobre `idPropuesta` limita a una incidencia por propuesta. El backend actual usa estados de catálogo (`idEstado`) y respuestas con campo `estado`; la edición y decisión usan el contrato técnico existente de `version` e `Idempotency-Key`.
 
 Hay diferencias de esquema y contrato que deben quedar visibles para una revisión de diseño: A5 nombra los campos `tituloPropuesto`, `tipoPropuesto`, `descripcionPropuesta` y `estadoRevision`, y pide `preguntasSugeridas` JSONB; el modelo usa `titulo`, `tipo`, `descripcion`, `idEstado` y JSON. A5 indica responsable interno obligatorio, mientras `incidencia.idResponsable` permite `NULL` en el esquema (las operaciones WF-04 actuales asignan el usuario que realiza el alta). A6 presenta rutas de propuesta/incidencia distintas de las rutas implementadas arriba. También, el estado manual explícito de P-10 no está modelado: la continuidad implementada registra directamente la incidencia y finaliza la solicitud.
 
-La continuidad manual está disponible si la solicitud está `Ingresado`, `Análisis fallido` o `En revisión`, no quedan propuestas pendientes y la solicitud no finalizó. Al enviarla, se crea una incidencia `Registrada` con el Analista actual como responsable y la solicitud pasa a `Revisión finalizada`. La app no genera propuestas ni se conecta a un proveedor de IA. Después de confirmar, muestra el ID y el estado de la incidencia; **Abrir detalle** queda deshabilitado hasta que WF-05 aporte una ruta de detalle.
+El análisis está deshabilitado por defecto. En un entorno autorizado para pruebas con datos ficticios, configurá `GROQ_ENABLED=true` y la clave de Groq en el entorno del backend. Esta variable habilita el envío técnico. La autorización de la organización sigue siendo necesaria para usar datos reales. Desde **Revisión de propuestas**, el botón **Analizar con IA** inicia el análisis mediante la API autenticada. El backend envía a Groq el texto enmascarado y el prompt, y valida el lote completo con el esquema estricto antes de guardarlo. La pantalla lista las propuestas pendientes que devuelve el backend.
+
+Una solicitud pasa a `En análisis` cuando se reserva el intento, y a `En revisión` cuando hay un resultado válido, incluso si está vacío. Se admite un análisis exitoso por solicitud. Después de un fallo recuperable se permite un reintento explícito con una clave nueva. El timeout deja la solicitud en `Análisis fallido`. El próximo pedido de análisis o alta manual también puede recuperar un intento que quedó vencido.
+
+La continuidad manual está disponible si la solicitud está `Ingresado`, `Análisis fallido` o `En revisión`, y no quedan propuestas pendientes. Al enviarla, se crea una incidencia `Registrada` con el Analista actual como responsable y la solicitud pasa a `Revisión finalizada`. Después de confirmar, la pantalla muestra el ID y el estado de la incidencia. **Abrir detalle** queda deshabilitado hasta que WF-05 aporte una ruta de detalle.
 
 ## Cómo probar el recorrido local
 
@@ -109,11 +114,43 @@ La integración de WF-01 y WF-03 en `develop` registró estos resultados.
 - **Backend:** 56 pruebas aprobadas, con PostgreSQL local para las pruebas de integración de WF-03. Cubren autorización, enmascaramiento, concurrencia, reintentos y persistencia del historial. La suite informó un aviso de deprecación de Starlette.
 - **Navegador con API real:** se verificó en Chrome el login, la selección de un proyecto, el guardado de una solicitud ficticia y el recibo. Un doble clic en «Confirmar» generó un único `POST` con respuesta `201`.
 
-En el checkout actual, la verificación del frontend de WF-04 se ejecutó con API simulada: `docker compose exec -T frontend npm test -- --reporter=dot` informó 26 pruebas aprobadas en 3 archivos, y `docker compose exec -T frontend npm run build` finalizó correctamente. Vite avisó que el bundle supera 500 kB. Estas pruebas no verifican la integración en navegador con backend y PostgreSQL reales. La suite backend WF-04 no se ejecutó en esta actualización documental.
+La verificación previa del frontend de WF-04 con API simulada registró 26 pruebas aprobadas y un build exitoso. Vite avisó que el bundle supera 500 kB.
+
+La suite completa del backend registró 108 pruebas aprobadas con PostgreSQL aislado para las pruebas de concurrencia. Se verificaron además seis solicitudes ficticias contra Groq desde el endpoint de análisis. Cubrieron pedido simple, pedidos múltiples, aclaración indispensable, mensaje sin pedido, inyección de instrucciones e inyección junto a un pedido válido. Las propuestas quedaron pendientes y el análisis no creó incidencias.
+
+### Prueba integral de WF-04 del 3 de diciembre de 2026
+
+Se ejecutó desde la interfaz de ReqFlow con Chromium y Playwright, FastAPI, PostgreSQL 16.16 y Groq real con `openai/gpt-oss-20b`. La instancia de prueba usó un volumen PostgreSQL independiente, una cuenta de Analista ficticia y Proyecto 2 de los datos de demostración. El backend confirmó que la API key estaba presente sin exponer su valor. Los recorridos con IA se ejecutaron con `GROQ_ENABLED=true`. Para el recorrido manual se recreó únicamente el backend de prueba con `GROQ_ENABLED=false`, sobre la misma base aislada.
+
+| Caso | Resultado | Evidencia |
+| --- | --- | --- |
+| 1. Iniciar sesión como Analista | Aprobado. FastAPI devolvió `200` y la interfaz abrió **Mis proyectos**. | [Sesión iniciada](evidencias/wf04-2026-12-03/01-analista-proyectos.png) |
+| 2. Seleccionar un proyecto asignado | Aprobado. Se seleccionó Proyecto 2. PostgreSQL confirmó la asignación y el rol del registrador. | [Proyecto en el recibo](evidencias/wf04-2026-12-03/02-solicitud-guardada.png) |
+| 3. Registrar y confirmar una solicitud simple | Aprobado. La interfaz mostró el recibo de `SOL000001` en estado **Ingresado** y el alta devolvió `201`. | [Recibo de alta](evidencias/wf04-2026-12-03/02-solicitud-guardada.png) |
+| 4. Abrir Revisión de propuestas y analizar | Aprobado. Desde el detalle se abrió **Revisión de propuestas** y **Analizar con IA** devolvió `201`. | [Acción de análisis](evidencias/wf04-2026-12-03/03-revision-antes-de-analizar.png) |
+| 5. Verificar una propuesta pendiente | Aprobado. Groq produjo una propuesta de tipo **Error** por el botón Imprimir. Quedó **Pendiente** y la solicitud pasó a **En revisión**. | [Propuesta pendiente](evidencias/wf04-2026-12-03/04-simple-propuesta-pendiente.png) |
+| 6. Editar y confirmar la propuesta | Aprobado. Se guardaron título y descripción (`200`, versión 2) y se confirmó la propuesta (`201`, versión 3). | [Edición guardada](evidencias/wf04-2026-12-03/05-simple-propuesta-editada.png), [confirmación](evidencias/wf04-2026-12-03/06-simple-confirmada-incidencia.png) |
+| 7. Verificar una única incidencia vinculada | Aprobado. Se persistió una incidencia **Registrada** con el contenido editado y los vínculos a `SOL000001` y su propuesta. | [Incidencia registrada](evidencias/wf04-2026-12-03/06-simple-confirmada-incidencia.png), [PostgreSQL](evidencias/wf04-2026-12-03/postgresql.json) |
+| 8. Repetir con pedidos independientes | Aprobado. Para `SOL000002`, Groq separó el error al guardar un proveedor y la mejora de filtro de facturas en dos propuestas **Pendientes** (`201`). | [Dos propuestas pendientes](evidencias/wf04-2026-12-03/07-multiple-propuestas-pendientes.png) |
+| 9. Confirmar una propuesta y descartar otra | Aprobado. Se confirmó el error (`201`) y la solicitud siguió **En revisión** con una propuesta pendiente. El descarte de la mejora (`204`) finalizó la revisión. La solicitud quedó con una sola incidencia. | [Estado intermedio](evidencias/wf04-2026-12-03/08-multiple-confirmada-y-pendiente.png), [decisiones finales](evidencias/wf04-2026-12-03/09-multiple-confirmada-y-descartada.png) |
+| 10. Verificar estados finales, relaciones e historial | Aprobado. La consulta de solo lectura correlacionó los identificadores de la API con las filas de solicitud, propuesta, incidencia e historial. | [PostgreSQL](evidencias/wf04-2026-12-03/postgresql.json) |
+| 11. Continuidad manual con Groq deshabilitado | Aprobado. `SOL000003` quedó **Ingresado** tras el `403 IA_DESHABILITADA`. El alta manual devolvió `201`, registró una incidencia de prioridad **Baja** sin propuesta y finalizó la revisión. | [Aviso y formulario manual](evidencias/wf04-2026-12-03/10-ia-deshabilitada-continuidad-manual.png), [incidencia manual](evidencias/wf04-2026-12-03/11-incidencia-manual-registrada.png) |
+
+PostgreSQL confirmó **3 solicitudes, 3 propuestas, 3 incidencias y 10 entradas de historial**. Las tres solicitudes terminaron en **Revisión finalizada** y las tres incidencias en **Registrada**. El Analista que registró cada solicitud figura como responsable de su incidencia y actor del historial.
+
+| Solicitud | Propuestas finales | Incidencia | Historial en orden |
+| --- | --- | --- | --- |
+| `SOL000001` | 1 confirmada | 1 vinculada a la propuesta editada | Ingreso → Análisis completado → Propuesta editada → Propuesta confirmada |
+| `SOL000002` | 1 confirmada, 1 descartada | 1 vinculada a la propuesta confirmada | Ingreso → Análisis completado → Propuesta confirmada → Propuesta descartada |
+| `SOL000003` | 0 | 1 manual con `idPropuesta` nulo | Ingreso → Incidencia manual registrada |
+
+La restricción única de `incidencia.idPropuesta` quedó verificada en el esquema. El historial del descarte apunta a la propuesta descartada y tiene `idIncidencia` nulo. La incidencia manual figura en el historial con su identificador y sin propuesta asociada. El intento con IA deshabilitada no dejó una entrada de análisis. [Resultado de la consulta](evidencias/wf04-2026-12-03/postgresql.json)
+
+**Observación de interfaz.** Con `GROQ_ENABLED=false`, el botón **Analizar con IA** se muestra inicialmente. Tras el rechazo del backend, la interfaz oculta el botón, muestra el aviso y permite el alta manual. El recorrido se completó sin errores funcionales y la prueba solo agregó evidencia y documentación al checkout.
 
 ## Pendientes del MVP
 
-- **WF-04 Revisión de propuestas:** validar autorización para Administrador frente al PDF y a la delimitación MVP; revisar las diferencias de nombres, tipos y restricciones de A5 y rutas de A6; ejecutar las pruebas backend y la verificación de punta a punta con datos aislados. No hay generación automática de propuestas en esta implementación.
+- **WF-04 Revisión de propuestas.** Integración con Groq verificada desde la interfaz. Cierre pendiente de confirmación.
 - **WF-05 Incidencias:** detalle, seguimiento, historial y resolución. Hasta entonces, **Abrir detalle** se presenta deshabilitado en el resultado de WF-04.
 
 El [Paquete Integral de Diseño](ReqFlow_IA_Entrega_Integral.pdf) contiene los wireframes. La [Delimitación MVP Funcional](https://docs.google.com/document/d/1MRha8wcTsP_k25Wn461RadGGgFwc6xxYHWFAD0S1KFA/edit?tab=t.m5sq5hsfeyyt) fija el alcance vigente, incluida la carga exclusivamente textual para WF-03.

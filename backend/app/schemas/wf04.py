@@ -1,10 +1,37 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, WithJsonSchema, model_validator
 
 TextoRequerido = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+TextoGenerado = Annotated[TextoRequerido, WithJsonSchema({"type": "string"})]
+
+
+class PropuestaGenerada(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    titulo: TextoGenerado
+    tipo: Literal["Error", "Consulta", "Mejora"]
+    descripcion: TextoGenerado
+    preguntasSugeridas: list[TextoGenerado] = Field(
+        description="Preguntas sobre información indispensable. Si no se identifica el elemento "
+        "afectado (por ejemplo, qué botón falla), incluí una pregunta para identificarlo."
+    )
+
+    @model_validator(mode="after")
+    def validar_contenido(self):
+        if len(self.preguntasSugeridas) > 3:
+            raise ValueError("Se permiten hasta tres preguntas por propuesta.")
+        if any("\x00" in texto for texto in [self.titulo, self.descripcion, *self.preguntasSugeridas]):
+            raise ValueError("El texto contiene caracteres no válidos.")
+        return self
+
+
+class LotePropuestasGeneradas(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    propuestas: list[PropuestaGenerada]
 
 
 class PropuestaEditar(BaseModel):

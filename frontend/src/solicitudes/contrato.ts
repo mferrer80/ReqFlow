@@ -41,6 +41,9 @@ export interface OpcionSolicitud {
 
 export interface SolicitudEnListado extends ResumenSolicitud {
   descripcion: string;
+  totalPropuestas: number;
+  propuestasPendientes: number;
+  tieneIncidenciaManual: boolean;
 }
 
 export interface ListadoSolicitudes {
@@ -50,6 +53,12 @@ export interface ListadoSolicitudes {
 }
 
 export type EstadoPropuesta = "Pendiente" | "Confirmada" | "Descartada";
+
+const ESTADOS_CONTINUIDAD_MANUAL = new Set(["Ingresado", "Análisis fallido", "En revisión"]);
+
+export function permiteContinuidadManual(estado: string, propuestasPendientes: number): boolean {
+  return propuestasPendientes === 0 && ESTADOS_CONTINUIDAD_MANUAL.has(estado);
+}
 
 export interface Propuesta {
   id: string;

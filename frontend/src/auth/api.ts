@@ -174,6 +174,13 @@ export function listarPropuestas(idSolicitud: string, signal?: AbortSignal): Pro
   );
 }
 
+export function analizarSolicitud(idSolicitud: string, clave: string): Promise<ListadoPropuestas> {
+  return request<ListadoPropuestas>(`/api/solicitudes/${encodeURIComponent(idSolicitud)}/analizar`, {
+    method: "POST",
+    headers: { "Idempotency-Key": clave },
+  });
+}
+
 export function editarPropuesta(
   idPropuesta: string,
   edicion: EdicionPropuesta,
@@ -211,6 +218,13 @@ export function descartarPropuesta(
       headers: { "Idempotency-Key": clave },
       body: JSON.stringify({ version }),
     },
+  );
+}
+
+export function listarIncidencias(idSolicitud: string, signal?: AbortSignal): Promise<Incidencia[]> {
+  return request<Incidencia[]>(
+    `/api/solicitudes/${encodeURIComponent(idSolicitud)}/incidencias`,
+    { signal, cache: "no-store" },
   );
 }
 
