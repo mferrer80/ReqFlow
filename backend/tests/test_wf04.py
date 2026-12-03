@@ -35,7 +35,9 @@ ORIGEN = "http://localhost:5173"
 
 @pytest.fixture
 def wf04_api(client, db_session):
-    organizacion = Organizacion(nombre="Organización WF04")
+    organizacion = Organizacion(
+        nombre="Organización WF04", autoriza_ia_externa=True
+    )
     usuario = Usuario(
         nombre="Ana", apellido="Prueba", email="ana-wf04@ejemplo.test", password_hash="sin-login"
     )
@@ -770,7 +772,9 @@ def test_analisis_concurrente_hace_una_sola_llamada_y_no_duplica(
 ):
     engine = postgres_wf04
     with Session(engine) as db:
-        organizacion = Organizacion(nombre="Organización ficticia")
+        organizacion = Organizacion(
+            nombre="Organización ficticia", autoriza_ia_externa=True
+        )
         usuario = Usuario(nombre="Ana", apellido="Prueba", email="ana@ejemplo.test", password_hash="sin-login")
         db.add_all([organizacion, usuario])
         db.flush()

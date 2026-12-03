@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import utc_now
 from app.core.errors import APIError
+from app.models.auth import Organizacion, Proyecto
 from app.models.solicitudes import Estado, Historial, SolicitudInicial
 from app.models.wf04 import Aclaracion, Incidencia, Propuesta
 from app.schemas.wf04 import AclaracionAlta, IncidenciaManual, LotePropuestasGeneradas, PropuestaEditar
@@ -148,6 +149,18 @@ def _reservar_analisis(
         )
         if existente is not None:
             raise APIError(409, "ANALISIS_YA_REALIZADO", "La solicitud ya tiene propuestas.")
+
+        autoriza_ia_externa = db.scalar(
+            select(Organizacion.autoriza_ia_externa)
+            .join(Proyecto, Proyecto.id_organizacion == Organizacion.id)
+            .where(Proyecto.id == solicitud.id_proyecto)
+        )
+        if not autoriza_ia_externa:
+            raise groq.ErrorGroq(
+                403,
+                "IA_DESHABILITADA",
+                "La organización no autorizó el análisis externo.",
+            )
 
         groq.verificar_configuracion()
         texto, _ = proteger_mensaje(solicitud.msj_original)
