@@ -1,0 +1,184 @@
+diff --git a/backend/app/api/routes/projects.py b/backend/app/api/routes/projects.py
+--- a/backend/app/api/routes/projects.py
++++ b/backend/app/api/routes/projects.py
+@@ -9,24 +9,26 @@
+ from app.auth.dependencies import AuthContext, get_authenticated_context
+ from app.core.errors import APIError
+ from app.db.session import get_db
+-from app.models.auth import Organizacion, Proyecto, UsuarioProyecto, UsuarioRol
++from app.models.auth import Organizacion, Proyecto, Rol, UsuarioProyecto, UsuarioRol
+ 
+ router = APIRouter(prefix="/api/proyectos", tags=["proyectos"])
+ 
+ 
+-def _authorized_projects_statement(user_id: UUID):
++def authorized_projects_statement(user_id: UUID, *, required_role: str | None = None):
+     assignment = exists(
+         select(1).where(
+             UsuarioProyecto.id_usuario == user_id,
+             UsuarioProyecto.id_proyecto == Proyecto.id,
+         )
+     )
+-    organization_role = exists(
+-        select(1).where(
+-            UsuarioRol.id_usuario == user_id,
+-            UsuarioRol.id_organizacion == Proyecto.id_organizacion,
++    organization_role = select(1).select_from(UsuarioRol).where(
++        UsuarioRol.id_usuario == user_id,
++        UsuarioRol.id_organizacion == Proyecto.id_organizacion,
++    )
++    if required_role is not None:
++        organization_role = organization_role.join(Rol, Rol.id == UsuarioRol.id_rol).where(
++            Rol.nombre == required_role
+         )
+-    )
+     active_organization = exists(
+         select(1).where(
+             Organizacion.id == Proyecto.id_organizacion,
+@@ -36,7 +38,7 @@
+     return select(Proyecto).where(
+         Proyecto.activo.is_(True),
+         assignment,
+-        organization_role,
++        organization_role.exists(),
+         active_organization,
+     )
+ 
+@@ -47,7 +49,7 @@
+     db: Session = Depends(get_db),
+ ) -> list[dict]:
+     projects = db.scalars(
+-        _authorized_projects_statement(context.user.id).order_by(Proyecto.nombre)
++        authorized_projects_statement(context.user.id).order_by(Proyecto.nombre)
+     ).all()
+     return [
+         {"id": project.id, "nombre": project.nombre, "descripcion": project.descripcion}
+@@ -62,7 +64,7 @@
+     db: Session = Depends(get_db),
+ ) -> dict:
+     project = db.scalar(
+-        _authorized_projects_statement(context.user.id).where(Proyecto.id == project_id)
++        authorized_projects_statement(context.user.id).where(Proyecto.id == project_id)
+     )
+     if project is None:
+         raise APIError(404, "PROYECTO_NO_ENCONTRADO", "El proyecto no existe.")
+diff --git a/backend/app/api/routes/protected.py b/backend/app/api/routes/protected.py
+--- a/backend/app/api/routes/protected.py
++++ b/backend/app/api/routes/protected.py
+@@ -1,7 +1,8 @@
+ from fastapi import APIRouter, Depends
+ 
+ from app.auth.dependencies import require_password_change_complete
+-from app.api.routes import projects
++from app.api.routes import projects, solicitudes
+ 
+ router = APIRouter(dependencies=[Depends(require_password_change_complete)])
+ router.include_router(projects.router)
++router.include_router(solicitudes.router)
+diff --git a/backend/app/main.py b/backend/app/main.py
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -58,7 +58,7 @@
+     allow_origins=list(settings.allowed_origins),
+     allow_credentials=True,
+     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+-    allow_headers=["Content-Type"],
++    allow_headers=["Content-Type", "Idempotency-Key"],
+     expose_headers=["Retry-After"],
+ )
+ 
+diff --git a/backend/app/models/__init__.py b/backend/app/models/__init__.py
+--- a/backend/app/models/__init__.py
++++ b/backend/app/models/__init__.py
+@@ -9,12 +9,17 @@
+     UsuarioRol,
+ )
+ 
++from app.models.solicitudes import Estado, Historial, SolicitudInicial
++
+ __all__ = [
++    "Estado",
++    "Historial",
+     "IntentoAcceso",
+     "Organizacion",
+     "Proyecto",
+     "Rol",
+     "Sesion",
++    "SolicitudInicial",
+     "Usuario",
+     "UsuarioProyecto",
+     "UsuarioRol",
+diff --git a/backend/migrations/versions/c20261129solicitud.py b/backend/migrations/versions/c20261129solicitud.py
+new file mode 100644
+--- /dev/null
++++ b/backend/migrations/versions/c20261129solicitud.py
+@@ -0,0 +1,69 @@
++"""Create the WF-03 request, its initial state and registration history.
++
++Revision ID: c20261129solicitud
++Revises: b20261129fecha
++"""
++
++from uuid import UUID
++
++from alembic import op
++import sqlalchemy as sa
++
++revision = "c20261129solicitud"
++down_revision = "b20261129fecha"
++branch_labels = None
++depends_on = None
++
++
++def upgrade() -> None:
++    estado = op.create_table(
++        "estado",
++        sa.Column("id", sa.Uuid(), primary_key=True),
++        sa.Column("nombre", sa.String(80), nullable=False),
++        sa.Column("descripcion", sa.Text()),
++        sa.Column("categoria", sa.String(80), nullable=False),
++        sa.Column("activo", sa.Boolean(), nullable=False, server_default=sa.true()),
++        sa.Column("fechaUltMod", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
++        sa.UniqueConstraint("categoria", "nombre", name="uq_estado_categoria_nombre"),
++    )
++    op.bulk_insert(
++        estado,
++        [{
++            "id": UUID("b4a3b671-9a28-405d-8e29-480e3d37c540"),
++            "nombre": "Ingresado",
++            "categoria": "solicitud_inicial",
++        }],
++    )
++
++    op.create_table(
++        "solicitud_inicial",
++        sa.Column("id", sa.Uuid(), primary_key=True),
++        sa.Column("idProyecto", sa.Uuid(), sa.ForeignKey("proyecto.id"), nullable=False),
++        sa.Column("idUsuarioRegistrado", sa.Uuid(), sa.ForeignKey("usuario.id"), nullable=False),
++        sa.Column("nombreReportante", sa.String(160), nullable=False),
++        sa.Column("funcionReportante", sa.String(120), nullable=False),
++        sa.Column("msjOriginal", sa.Text(), nullable=False),
++        sa.Column("fechaRegistro", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
++        sa.Column("idEstado", sa.Uuid(), sa.ForeignKey("estado.id"), nullable=False),
++        sa.Column("claveIdempotencia", sa.Uuid(), nullable=False),
++        sa.Column("incluyeDatosEnmascarados", sa.Boolean(), nullable=False),
++        sa.Column("fechaUltMod", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
++        sa.UniqueConstraint(
++            "idUsuarioRegistrado", "claveIdempotencia", name="uq_solicitud_registrador_clave"
++        ),
++    )
++    op.create_table(
++        "historial",
++        sa.Column("id", sa.Uuid(), primary_key=True),
++        sa.Column("idSolicitudInicial", sa.Uuid(), sa.ForeignKey("solicitud_inicial.id"), nullable=False),
++        sa.Column("idUsuario", sa.Uuid(), sa.ForeignKey("usuario.id"), nullable=False),
++        sa.Column("tipoAccion", sa.String(80), nullable=False),
++        sa.Column("fechaAccion", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
++        sa.Column("fechaUltMod", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
++    )
++
++
++def downgrade() -> None:
++    raise RuntimeError(
++        "Esta migración es solo aditiva; no se permite eliminar solicitudes ni su historial automáticamente."
++    )
