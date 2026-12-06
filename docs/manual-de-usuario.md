@@ -1,6 +1,6 @@
 # Manual de usuario de ReqFlow IA
 
-Esta primera versión está dirigida a Analistas. Cubre las pantallas disponibles en la rama que incorpora **Mis solicitudes**. Para usar el sistema, necesitás la dirección de ReqFlow IA, una cuenta habilitada y acceso al proyecto en el que vas a trabajar.
+Esta versión está dirigida a Analistas y describe las pantallas disponibles en el checkout que incorpora **Mis solicitudes** y **WF-04 Revisión de propuestas**. Para usar el sistema, necesitás la dirección de ReqFlow IA, una cuenta habilitada y acceso al proyecto en el que vas a trabajar.
 
 ## Iniciar sesión
 
@@ -36,6 +36,20 @@ Esta primera versión está dirigida a Analistas. Cubre las pantallas disponible
 3. Seleccioná el encabezado de una columna para ordenar el listado. Al abrirlo, las solicitudes aparecen de la más antigua a la más reciente.
 4. Seleccioná el número de una solicitud para ver el proyecto, la fecha de registro, el estado actual, los datos de la persona que la reportó y el mensaje guardado. Si se enmascararon datos en el mensaje, vas a ver un aviso en el detalle.
 5. Usá **Volver a Mis solicitudes** para regresar al listado con los mismos filtros.
+6. En la columna **Propuestas**, seleccioná **Revisar propuestas** para ir directamente a la revisión de esa solicitud. Debajo del enlace figuran el total de propuestas y cuántas siguen pendientes, o **Sin propuestas**.
+
+## Revisar propuestas
+
+1. Seleccioná **Revisar propuestas** desde **Mis solicitudes** o desde el detalle de la solicitud. La pantalla muestra el número y estado de la solicitud, el mensaje original —que no se puede editar aquí—, el aviso de datos enmascarados cuando corresponda y las propuestas en tarjetas individuales.
+2. Revisá el título, tipo, descripción y preguntas/faltantes de cada propuesta. Solo las que estén **Pendiente** permiten edición. Seleccioná **Editar propuesta**, guardá los cambios y verificá que el estado y el contenido reflejen la respuesta del servidor.
+3. Para decidir una propuesta, usá **Confirmar propuesta** o **Descartar propuesta** en esa tarjeta. El descarte pide confirmación y no crea una incidencia. Las demás propuestas pendientes permanecen disponibles para revisión.
+4. Al confirmar, la pantalla muestra el identificador y estado de la incidencia creada. **Abrir detalle** está deshabilitado hasta que se implemente WF-05.
+5. El progreso indica cuántas propuestas se decidieron. Mientras queden propuestas pendientes, la solicitud sigue **En revisión**; después de decidirlas todas, el backend devuelve **Revisión finalizada**.
+6. Si no hay propuestas pendientes y la solicitud está **Ingresado**, **Análisis fallido** o **En revisión**, completá el título y la descripción, y elegí un **Tipo** del desplegable. En **Prioridad**, podés dejar **Media**, que viene seleccionada, o elegir **Alta** o **Baja**. **Registrar incidencia manual** crea una incidencia **Registrada** y finaliza la revisión. Esta opción también aparece cuando no se registraron propuestas y el estado de la solicitud permite continuar; la aplicación no presenta resultados inventados ni genera propuestas automáticamente.
+7. En **Aclaraciones**, agregá una aclaración para guardar texto, usuario y fecha. Esto no cambia el estado ni vuelve a ejecutar un análisis.
+8. Si otra sesión cambió una propuesta antes de que guardaras o decidieras, la pantalla recarga el estado del servidor y explica que la revisión cambió. Revisá los datos actuales antes de volver a editar; el cambio obsoleto no se aplica automáticamente.
+
+El acceso actual de WF-04 está limitado por el backend al Analista que registró la solicitud y conserva acceso al proyecto. Aunque el PDF contempla también al Administrador, ese rol no está autorizado por la implementación actual.
 
 ## Resolver problemas frecuentes
 

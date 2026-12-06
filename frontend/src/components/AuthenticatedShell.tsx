@@ -24,6 +24,7 @@ import { useAuth } from "../auth/AuthContext";
 import { ApiNetworkError, getProjects, type Project } from "../auth/api";
 import {
   DETALLE_SOLICITUD_PATH, FILTRO_PROYECTO, MIS_SOLICITUDES_PATH, NUEVA_SOLICITUD_PATH,
+  REVISION_PROPUESTA_PATH,
 } from "../solicitudes/contrato";
 
 export interface ShellProjectContext {
@@ -38,7 +39,8 @@ export function AuthenticatedShell() {
   const isNewRequest = Boolean(useMatch(NUEVA_SOLICITUD_PATH));
   const isRequestList = Boolean(useMatch(MIS_SOLICITUDES_PATH));
   const isRequestDetail = Boolean(useMatch(DETALLE_SOLICITUD_PATH));
-  const isMyRequests = isRequestList || isRequestDetail;
+  const isProposalReview = Boolean(useMatch(REVISION_PROPUESTA_PATH));
+  const isMyRequests = isRequestList || isRequestDetail || isProposalReview;
   const isProjectOverview = !isNewRequest && !isMyRequests;
   const isAnalyst = session?.roles.some(({ rol }) => rol === "Analista") ?? false;
   const showProjectSelector = isProjectOverview && !isAnalyst;

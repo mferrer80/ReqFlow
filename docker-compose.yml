@@ -19,6 +19,9 @@ services:
     build:
       context: ./backend
     environment:
+      GROQ_ENABLED: "${GROQ_ENABLED:-false}"
+      GROQ_API_KEY: "${GROQ_API_KEY:-}"
+      GROQ_MODEL: "${GROQ_MODEL:-openai/gpt-oss-20b}"
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://reqflow:local_dev_password@db:5432/reqflow}
       PASSWORD_MIN_LENGTH: ${PASSWORD_MIN_LENGTH}
       SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES}
@@ -35,8 +38,6 @@ services:
       SEED_ANALISTA_TEMPORAL_PASSWORD: ${SEED_ANALISTA_TEMPORAL_PASSWORD-}
     ports:
       - "${API_PORT:-8001}:8000"
-    volumes:
-      - ./backend:/app
     depends_on:
       db:
         condition: service_healthy

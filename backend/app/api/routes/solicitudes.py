@@ -2,7 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.routes.projects import authorized_projects_statement
@@ -11,6 +11,7 @@ from app.core.errors import APIError
 from app.db.session import get_db
 from app.models.auth import Proyecto
 from app.models.solicitudes import Estado, SolicitudInicial
+from app.models.wf04 import Incidencia, Propuesta
 from app.schemas.solicitudes import (
     DetalleSolicitud,
     ListadoSolicitudes,
@@ -60,9 +61,36 @@ def listar_mis_solicitudes(
     db: Annotated[Session, Depends(get_db)],
 ) -> ListadoSolicitudes:
     id_analista = contexto.user.id
+    recuento_propuestas = (
+        select(
+            Propuesta.id_solicitud_inicial,
+            func.count().label("total"),
+            func.count().filter(Estado.nombre == "Pendiente").label("pendientes"),
+        )
+        .join(Estado, Estado.id == Propuesta.id_estado)
+        .where(Estado.categoria == "propuesta")
+        .group_by(Propuesta.id_solicitud_inicial)
+        .subquery()
+    )
+    tiene_incidencia_manual = (
+        select(Incidencia.id)
+        .where(
+            Incidencia.id_solicitud_inicial == SolicitudInicial.id,
+            Incidencia.id_propuesta.is_(None),
+        )
+        .exists()
+    )
     solicitudes = db.execute(
         solicitudes_visibles(id_analista)
-        .add_columns(SolicitudInicial.msj_original.label("descripcion"))
+        .outerjoin(
+            recuento_propuestas, recuento_propuestas.c.id_solicitud_inicial == SolicitudInicial.id
+        )
+        .add_columns(
+            SolicitudInicial.msj_original.label("descripcion"),
+            func.coalesce(recuento_propuestas.c.total, 0).label("totalPropuestas"),
+            func.coalesce(recuento_propuestas.c.pendientes, 0).label("propuestasPendientes"),
+            tiene_incidencia_manual.label("tieneIncidenciaManual"),
+        )
         .order_by(SolicitudInicial.fecha_registro.asc(), SolicitudInicial.numero.asc())
     ).mappings()
     proyectos = db.execute(
