@@ -1,8 +1,8 @@
 # Estado de implementación de ReqFlow IA
 
-Al 30 de noviembre de 2026, `develop` contiene **WF-01 Inicio de sesión** y **WF-03 Nueva solicitud**, integrados en los PR #2 (`0dde7c8`) y #3 (`00b0994`). La rama `feature/mis-solicitudes` incorpora **WF-02 Mis solicitudes**, con listado, filtros y detalle de solicitudes propias. El [manual de usuario](manual-de-usuario.md) describe el recorrido de esa rama.
+Al 30 de noviembre de 2026, `develop` contiene **WF-01 Inicio de sesión** y **WF-03 Nueva solicitud**, integrados en los PR #2 (`0dde7c8`) y #3 (`00b0994`). La rama `feature/mis-solicitudes` incorpora **WF-02 Mis solicitudes**, con listado, filtros y detalle de solicitudes propias.
 
-Al 3 de diciembre de 2026, el checkout de `feature/wf-04` contiene la implementación local de **WF-04 Revisión de propuestas** en backend y frontend, aún sin commit. La prueba integral con Groq real pasó los 11 casos. El cierre de WF-04 queda pendiente de confirmación.
+Al 8 de diciembre de 2026, el checkout local `feature/wf-05` incluye **WF-04 Revisión de propuestas** y **WF-05 Incidencias** en backend y frontend. WF-05 agrega el listado y detalle de incidencias, cambio de estado e ingreso de resolución. Los cambios del checkout no están committeados. La prueba integral documentada de WF-04 se conserva más abajo; no hay una prueba de navegador de punta a punta de WF-05 registrada en este documento.
 
 ## WF-01 Inicio de sesión y proyectos
 
@@ -79,7 +79,25 @@ El análisis está deshabilitado por defecto. En un entorno autorizado para prue
 
 Una solicitud pasa a `En análisis` cuando se reserva el intento, y a `En revisión` cuando hay un resultado válido, incluso si está vacío. Se admite un análisis exitoso por solicitud. Después de un fallo recuperable se permite un reintento explícito con una clave nueva. El timeout deja la solicitud en `Análisis fallido`. El próximo pedido de análisis o alta manual también puede recuperar un intento que quedó vencido.
 
-La continuidad manual está disponible si la solicitud está `Ingresado`, `Análisis fallido` o `En revisión`, y no quedan propuestas pendientes. Al enviarla, se crea una incidencia `Registrada` con el Analista actual como responsable y la solicitud pasa a `Revisión finalizada`. Después de confirmar, la pantalla muestra el ID y el estado de la incidencia. **Abrir detalle** queda deshabilitado hasta que WF-05 aporte una ruta de detalle.
+La continuidad manual está disponible si la solicitud está `Ingresado`, `Análisis fallido` o `En revisión`, y no quedan propuestas pendientes. Al enviarla, se crea una incidencia `Registrada` con el Analista actual como responsable y la solicitud pasa a `Revisión finalizada`. Después de confirmar, la pantalla muestra el ID y el estado de la incidencia. **Abrir detalle** navega a WF-05 usando el ID devuelto por el backend.
+
+## WF-05 Incidencias
+
+El área está disponible en `/incidencias` y `/incidencias/{idIncidencia}`. La barra de navegación y las rutas están restringidas a Analistas. El backend limita las consultas a incidencias de proyectos activos a los que el Analista tiene acceso; el control se aplica en la consulta de datos. Una incidencia inexistente y una fuera del acceso efectivo devuelven el mismo `404`.
+
+El listado muestra identificador, título, proyecto, estado, fecha de registro, número de solicitud y prioridad. Permite filtrar por proyecto y estado (`Registrada`, `En curso`, `Resuelta`) y ordenar las columnas disponibles. El detalle muestra la solicitud y proyecto de origen, descripción, responsable inicial, prioridad, resolución y el historial cronológico con actor, fecha y estados.
+
+| Método y ruta | Contrato y comportamiento |
+| --- | --- |
+| `GET /api/incidencias?proyectoId={uuid}&estado={estado}` | Los filtros son opcionales. Devuelve `{ incidencias: [...] }` con las incidencias accesibles al Analista. |
+| `GET /api/incidencias/{id}` | Devuelve detalle, resolución opcional e historial. Responde `404` si no existe o no está autorizado. |
+| `GET /api/tipos-trabajo` | Devuelve los tipos de trabajo activos para registrar una resolución. |
+| `PATCH /api/incidencias/{id}/estado` | Acepta `{"estado":"En curso"}` y requiere `Idempotency-Key` UUID. Solo permite la transición `Registrada` → `En curso`; registra el evento de historial. Una transición no permitida o una clave incompatible devuelve `409`. |
+| `POST /api/incidencias/{id}/resolver` | Acepta `{"solucionAplicada":"…","idTipoTrabajo":"…"}` y requiere `Idempotency-Key` UUID. Desde `Registrada` o `En curso` crea la resolución, cambia a `Resuelta` y registra el historial en la misma transacción. Devuelve `201` al crearla y `200` al repetir la misma operación. Una transición o clave en conflicto devuelve `409`; entrada o tipo de trabajo inválido devuelve `422`. |
+
+La resolución es única por incidencia. Las escrituras se serializan sobre la fila de incidencia; las claves de idempotencia permiten repetir la misma operación sin duplicar el evento ni la resolución. Una incidencia `Resuelta` no se puede reabrir. La interfaz permite resolver directamente desde `Registrada` o primero cambiarla a `En curso`. No se incluyen edición de título/tipo/descripción, adjuntos, derivación, JIRA ni reapertura.
+
+La migración aditiva `h20261208wf05` agrega los estados de incidencia `En curso` y `Resuelta`, el catálogo `tipoTrabajo`, la tabla `resolucion` y referencias de estado en el historial. La base local se migró a `h20261208wf05 (head)` y el seed local informó completado; esos comandos no constituyen una verificación integral de la interfaz WF-05.
 
 ## Cómo probar el recorrido local
 
@@ -94,19 +112,22 @@ La continuidad manual está disponible si la solicitud está `Ingresado`, `Anál
 
 3. Abrí [ReqFlow IA](http://localhost:5173) e iniciá sesión como `analista.a@ejemplo.test` con `SEED_ANALISTA_A_PASSWORD`. La cuenta tiene acceso a Proyecto 1 y Proyecto 2. El seed conserva las contraseñas de cuentas que ya existen.
 4. Abrí **Nueva solicitud**, elegí un proyecto, completá los campos con datos ficticios y confirmá. En la misma pantalla debe aparecer **Solicitud guardada** con el número, el estado y la fecha.
-5. En `feature/mis-solicitudes`, abrí **Mis proyectos** y seleccioná **Mis solicitudes** en la tarjeta del proyecto donde registraste la solicitud. Buscá el número del recibo, abrí el detalle y usá **Volver a Mis solicitudes** para verificar que se conservan los filtros.
+5. Abrí **Mis proyectos** y seleccioná **Mis solicitudes** en la tarjeta del proyecto donde registraste la solicitud. Buscá el número del recibo, abrí el detalle y usá **Volver a Mis solicitudes** para verificar que se conservan los filtros.
 
 La [documentación interactiva de FastAPI](http://localhost:8001/docs) muestra el contrato de las rutas locales.
 
 ## Verificación local
 
 ```bash
-docker compose exec -T frontend npm test
-docker compose exec -T frontend npm run build
+docker compose exec -T -e VITE_API_BASE_URL= frontend npm test
+docker compose exec -T -e VITE_API_BASE_URL= frontend npm run build
 docker compose exec -T backend pytest -q tests/test_wf04.py
+docker compose exec -T backend pytest -q tests/test_wf05.py
 ```
 
-Ese comando usa la fixture SQLite de la suite; la prueba de concurrencia PostgreSQL se omite si `REQFLOW_TEST_POSTGRES_URL` no está configurada. Para ejecutarla, configurá esa variable en `docker compose exec` con una URL de base de datos de pruebas aislada. La fixture crea un esquema `wf04_<UUID>` y lo elimina al terminar; no uses la base de desarrollo como destino de esa prueba.
+Las pruebas funcionales usan una base SQLite temporal. Las pruebas de concurrencia PostgreSQL de WF-04 y WF-05 se omiten si `REQFLOW_TEST_POSTGRES_URL` no está configurada. Para ejecutarlas, configurá esa variable con una URL de base de datos de pruebas aislada: las fixtures crean los esquemas `wf04_<UUID>` y `wf05_<UUID>` y los eliminan al terminar. No uses la base de desarrollo como destino de esas pruebas.
+
+El 8 de diciembre de 2026, la suite frontend pasó con **43 pruebas aprobadas** y el build de producción terminó correctamente. Vitest usó respuestas HTTP simuladas; esto no equivale a una prueba de navegador contra backend y PostgreSQL reales. Vite informó que el bundle minificado supera 500 kB.
 
 La integración de WF-01 y WF-03 en `develop` registró estos resultados.
 
@@ -151,6 +172,6 @@ La restricción única de `incidencia.idPropuesta` quedó verificada en el esque
 ## Pendientes del MVP
 
 - **WF-04 Revisión de propuestas.** Integración con Groq verificada desde la interfaz. Cierre pendiente de confirmación.
-- **WF-05 Incidencias:** detalle, seguimiento, historial y resolución. Hasta entonces, **Abrir detalle** se presenta deshabilitado en el resultado de WF-04.
+- **WF-05 Incidencias.** El flujo funcional está implementado en el checkout local. Queda pendiente registrar una verificación de punta a punta en navegador con API y base de datos levantadas juntas.
 
 El [Paquete Integral de Diseño](ReqFlow_IA_Entrega_Integral.pdf) contiene los wireframes. La [Delimitación MVP Funcional](https://docs.google.com/document/d/1MRha8wcTsP_k25Wn461RadGGgFwc6xxYHWFAD0S1KFA/edit?tab=t.m5sq5hsfeyyt) fija el alcance vigente, incluida la carga exclusivamente textual para WF-03.

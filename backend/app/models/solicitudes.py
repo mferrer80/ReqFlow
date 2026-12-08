@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    BigInteger, Boolean, DateTime, ForeignKey, Identity, String, Text, UniqueConstraint, Uuid, func,
+    BigInteger, Boolean, DateTime, ForeignKey, Identity, Index, String, Text, UniqueConstraint, Uuid, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -64,6 +64,7 @@ class Historial(Base):
     __tablename__ = "historial"
     __table_args__ = (
         UniqueConstraint("idUsuario", "claveIdempotencia", name="uq_historial_usuario_clave"),
+        Index("ix_historial_incidencia_fecha", "idIncidencia", "fechaAccion"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -76,6 +77,12 @@ class Historial(Base):
     )
     id_incidencia: Mapped[UUID | None] = mapped_column(
         "idIncidencia", Uuid, ForeignKey("incidencia.id")
+    )
+    id_estado_anterior: Mapped[UUID | None] = mapped_column(
+        "idEstadoAnterior", Uuid, ForeignKey("estado.id")
+    )
+    id_estado_nuevo: Mapped[UUID | None] = mapped_column(
+        "idEstadoNuevo", Uuid, ForeignKey("estado.id")
     )
     clave_idempotencia: Mapped[UUID | None] = mapped_column("claveIdempotencia", Uuid)
     tipo_accion: Mapped[str] = mapped_column("tipoAccion", String(80), nullable=False)

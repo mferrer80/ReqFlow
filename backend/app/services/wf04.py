@@ -416,6 +416,7 @@ def confirmar_propuesta(
                 id_incidencia=incidencia.id,
                 clave_idempotencia=clave,
                 tipo_accion="Propuesta confirmada",
+                id_estado_nuevo=incidencia.id_estado,
             )
         )
         _actualizar_estado_revision(db, solicitud)
@@ -591,6 +592,7 @@ def registrar_incidencia_manual(
                 id_incidencia=incidencia.id,
                 clave_idempotencia=clave,
                 tipo_accion="Incidencia manual registrada",
+                id_estado_nuevo=incidencia.id_estado,
             )
         )
         db.commit()

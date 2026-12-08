@@ -23,8 +23,8 @@ import { Link, Outlet, useMatch, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthContext";
 import { ApiNetworkError, getProjects, type Project } from "../auth/api";
 import {
-  DETALLE_SOLICITUD_PATH, FILTRO_PROYECTO, MIS_SOLICITUDES_PATH, NUEVA_SOLICITUD_PATH,
-  REVISION_PROPUESTA_PATH,
+  DETALLE_INCIDENCIA_PATH, DETALLE_SOLICITUD_PATH, FILTRO_PROYECTO,
+  INCIDENCIAS_PATH, MIS_SOLICITUDES_PATH, NUEVA_SOLICITUD_PATH, REVISION_PROPUESTA_PATH,
 } from "../solicitudes/contrato";
 
 export interface ShellProjectContext {
@@ -40,8 +40,12 @@ export function AuthenticatedShell() {
   const isRequestList = Boolean(useMatch(MIS_SOLICITUDES_PATH));
   const isRequestDetail = Boolean(useMatch(DETALLE_SOLICITUD_PATH));
   const isProposalReview = Boolean(useMatch(REVISION_PROPUESTA_PATH));
+  const isIncidenceList = Boolean(useMatch(INCIDENCIAS_PATH));
+  const isIncidenceDetail = Boolean(useMatch(DETALLE_INCIDENCIA_PATH));
   const isMyRequests = isRequestList || isRequestDetail || isProposalReview;
-  const isProjectOverview = !isNewRequest && !isMyRequests;
+  const isIncidenceArea = isIncidenceList || isIncidenceDetail;
+  const isAnalystArea = isMyRequests || isIncidenceArea;
+  const isProjectOverview = !isNewRequest && !isAnalystArea;
   const isAnalyst = session?.roles.some(({ rol }) => rol === "Analista") ?? false;
   const showProjectSelector = isProjectOverview && !isAnalyst;
   const [projects, setProjects] = useState<Project[]>([]);
@@ -97,12 +101,12 @@ export function AuthenticatedShell() {
             <MuiLink component={Link} to="/" color="inherit" underline="hover">
               ReqFlow IA
             </MuiLink>
-            {selectedProject && !isMyRequests && !(isAnalyst && isProjectOverview)
+            {selectedProject && !isAnalystArea && !(isAnalyst && isProjectOverview)
               ? ` | ${selectedProject.nombre}`
               : ""}
           </Typography>
 
-          {!isMyRequests && (loading ? (
+          {!isAnalystArea && (loading ? (
             <CircularProgress size={24} aria-label="Cargando proyectos" />
           ) : showProjectSelector && projects.length > 0 ? (
             <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 220 }, order: { xs: 3, sm: 0 } }}>
@@ -154,6 +158,17 @@ export function AuthenticatedShell() {
               Mis solicitudes
             </Button>
           )}
+          {isAnalyst && (
+            <Button
+              component={Link}
+              to={INCIDENCIAS_PATH}
+              aria-current={isIncidenceArea ? "page" : undefined}
+              variant={isIncidenceArea ? "outlined" : "text"}
+              sx={{ flexShrink: 0 }}
+            >
+              Incidencias
+            </Button>
+          )}
           <Button color="inherit" onClick={handleLogout} sx={{ flexShrink: 0 }}>
             Cerrar sesión
           </Button>
@@ -161,8 +176,8 @@ export function AuthenticatedShell() {
       </AppBar>
 
       <Container maxWidth="lg" sx={{ py: { xs: 4, sm: 7 } }}>
-        {error && !isMyRequests && <Alert severity="error" role="alert" sx={{ mb: 3 }}>{error}</Alert>}
-        {isMyRequests ? <Outlet /> : isNewRequest ? (
+        {error && !isAnalystArea && <Alert severity="error" role="alert" sx={{ mb: 3 }}>{error}</Alert>}
+        {isAnalystArea ? <Outlet /> : isNewRequest ? (
           !loading && !error && (
             <Outlet context={{ projects, selectedProjectId, setSelectedProjectId } satisfies ShellProjectContext} />
           )

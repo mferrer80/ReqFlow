@@ -2,13 +2,20 @@ import type {
   Aclaracion,
   DetalleSolicitud,
   EdicionPropuesta,
+  EstadoIncidencia,
+  HistorialIncidencia,
   Incidencia,
+  IncidenciaDetalle,
   IncidenciaManual,
+  ListadoIncidencias,
   ListadoPropuestas,
   ListadoSolicitudes,
   Propuesta,
   ReciboSolicitud,
+  ResolucionAlta,
+  ResolucionIncidencia,
   SolicitudAlta,
+  TipoTrabajo,
 } from "../solicitudes/contrato";
 
 export interface AuthUser {
@@ -225,6 +232,66 @@ export function listarIncidencias(idSolicitud: string, signal?: AbortSignal): Pr
   return request<Incidencia[]>(
     `/api/solicitudes/${encodeURIComponent(idSolicitud)}/incidencias`,
     { signal, cache: "no-store" },
+  );
+}
+
+export interface FiltrosIncidencias {
+  proyectoId?: string;
+  estado?: EstadoIncidencia;
+}
+
+export function listarIncidenciasAccesibles(
+  filtros: FiltrosIncidencias = {},
+  signal?: AbortSignal,
+): Promise<ListadoIncidencias> {
+  const parametros = new URLSearchParams();
+  if (filtros.proyectoId) parametros.set("proyectoId", filtros.proyectoId);
+  if (filtros.estado) parametros.set("estado", filtros.estado);
+  const query = parametros.toString();
+  return request<ListadoIncidencias>(`/api/incidencias${query ? `?${query}` : ""}`, {
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function consultarIncidencia(idIncidencia: string, signal?: AbortSignal): Promise<IncidenciaDetalle> {
+  return request<IncidenciaDetalle>(`/api/incidencias/${encodeURIComponent(idIncidencia)}`, {
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function listarTiposTrabajo(signal?: AbortSignal): Promise<TipoTrabajo[]> {
+  return request<TipoTrabajo[]>("/api/tipos-trabajo", { signal, cache: "no-store" });
+}
+
+export function cambiarEstadoIncidencia(
+  idIncidencia: string,
+  estado: "En curso",
+  clave: string,
+): Promise<HistorialIncidencia> {
+  return request<HistorialIncidencia>(
+    `/api/incidencias/${encodeURIComponent(idIncidencia)}/estado`,
+    {
+      method: "PATCH",
+      headers: { "Idempotency-Key": clave },
+      body: JSON.stringify({ estado }),
+    },
+  );
+}
+
+export function resolverIncidencia(
+  idIncidencia: string,
+  datos: ResolucionAlta,
+  clave: string,
+): Promise<ResolucionIncidencia> {
+  return request<ResolucionIncidencia>(
+    `/api/incidencias/${encodeURIComponent(idIncidencia)}/resolver`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": clave },
+      body: JSON.stringify(datos),
+    },
   );
 }
 

@@ -11,6 +11,7 @@ from app.models.auth import (
 
 from app.models.solicitudes import Estado, Historial, SolicitudInicial
 from app.models.wf04 import Aclaracion, Incidencia, Propuesta
+from app.models.wf05 import Resolucion, TipoTrabajo
 
 __all__ = [
     "Aclaracion",
@@ -27,4 +28,6 @@ __all__ = [
     "UsuarioProyecto",
     "UsuarioRol",
     "Propuesta",
+    "Resolucion",
+    "TipoTrabajo",
 ]

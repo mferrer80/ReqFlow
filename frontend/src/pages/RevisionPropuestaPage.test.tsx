@@ -111,6 +111,17 @@ function installApi(options: {
     if (url.endsWith(`/api/solicitudes/${solicitudBase.id}/incidencias`) && method === "GET") {
       return jsonResponse(200, incidencias);
     }
+    if (url.endsWith(`/api/incidencias/${incidenciaBase.id}`) && method === "GET") {
+      return jsonResponse(200, {
+        ...incidenciaBase,
+        fechaUltMod: incidenciaBase.fechaRegistro,
+        solicitud: { id: solicitudBase.id, numero: solicitudBase.numero },
+        proyecto: { id: solicitudBase.idProyecto, nombre: solicitudBase.proyecto },
+        responsable: { id: session.usuario.id, nombre: session.usuario.nombre, apellido: session.usuario.apellido },
+        resolucion: null,
+        historial: [],
+      });
+    }
     if (url.endsWith(`/api/solicitudes/${solicitudBase.id}/aclaraciones`) && method === "GET") {
       return jsonResponse(200, aclaraciones);
     }
@@ -412,9 +423,15 @@ describe("revisión de propuestas WF-04", () => {
     expect(await screen.findByRole("heading", { name: "Incidencia registrada" })).toBeInTheDocument();
     expect(screen.getByText("incident-1")).toBeInTheDocument();
     expect(screen.getByText("Registrada", { selector: "p" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Abrir detalle" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Abrir detalle" })).toHaveAttribute(
+      "href",
+      "/incidencias/incident-1",
+    );
     expect(await screen.findByText("1 de 1 propuestas decididas")).toBeInTheDocument();
     expect(screen.getByText("Revisión finalizada")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Abrir detalle" }));
+    expect(await screen.findByRole("heading", { name: "Detalle de incidencia" })).toBeInTheDocument();
+    expect(screen.getByTestId("current-location")).toHaveTextContent("/incidencias/incident-1");
 
     const confirmarCall = llamadas.find(({ method, url }) => method === "POST" && url.endsWith("/api/propuestas/proposal-1/confirmar"));
     expect(confirmarCall?.body).toEqual({ version: 2 });

@@ -19,7 +19,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { Link, useLocation, useParams } from "react-router";
+import { generatePath, Link, useLocation, useParams } from "react-router";
 
 import {
   agregarAclaracion,
@@ -37,6 +37,7 @@ import {
 import { useAuth } from "../auth/AuthContext";
 import {
   formatearFechaRegistro,
+  DETALLE_INCIDENCIA_PATH,
   MIS_SOLICITUDES_PATH,
   permiteContinuidadManual,
   type Aclaracion,
@@ -738,12 +739,13 @@ function IncidenciaConfirmada({ incidencia }: { incidencia: Incidencia }) {
       <Typography><strong>Estado:</strong> {incidencia.estado}</Typography>
       <Typography><strong>Tipo:</strong> {incidencia.tipo}</Typography>
       {incidencia.prioridad !== null && <Typography><strong>Prioridad:</strong> {incidencia.prioridad}</Typography>}
-      <Button disabled aria-describedby={`detalle-incidencia-pendiente-${incidencia.id}`} sx={{ mt: 1 }}>
+      <Button
+        component={Link}
+        to={generatePath(DETALLE_INCIDENCIA_PATH, { idIncidencia: incidencia.id })}
+        sx={{ mt: 1 }}
+      >
         Abrir detalle
       </Button>
-      <Typography id={`detalle-incidencia-pendiente-${incidencia.id}`} variant="body2" color="text.secondary">
-        El detalle estará disponible cuando se implemente WF-05.
-      </Typography>
     </Paper>
   );
 }

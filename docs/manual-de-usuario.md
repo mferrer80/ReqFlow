@@ -1,6 +1,6 @@
 # Manual de usuario de ReqFlow IA
 
-Esta versión está dirigida a Analistas y describe las pantallas disponibles en el checkout que incorpora **Mis solicitudes** y **WF-04 Revisión de propuestas**. Para usar el sistema, necesitás la dirección de ReqFlow IA, una cuenta habilitada y acceso al proyecto en el que vas a trabajar.
+Esta versión está dirigida a Analistas y describe las pantallas disponibles en el checkout que incorpora **Mis solicitudes**, **WF-04 Revisión de propuestas** y **WF-05 Incidencias**. Para usar el sistema, necesitás la dirección de ReqFlow IA, una cuenta habilitada y acceso al proyecto en el que vas a trabajar.
 
 ## Iniciar sesión
 
@@ -43,13 +43,23 @@ Esta versión está dirigida a Analistas y describe las pantallas disponibles en
 1. Seleccioná **Revisar propuestas** desde **Mis solicitudes** o desde el detalle de la solicitud. La pantalla muestra el número y estado de la solicitud, el mensaje original —que no se puede editar aquí—, el aviso de datos enmascarados cuando corresponda y las propuestas en tarjetas individuales.
 2. Revisá el título, tipo, descripción y preguntas/faltantes de cada propuesta. Solo las que estén **Pendiente** permiten edición. Seleccioná **Editar propuesta**, guardá los cambios y verificá que el estado y el contenido reflejen la respuesta del servidor.
 3. Para decidir una propuesta, usá **Confirmar propuesta** o **Descartar propuesta** en esa tarjeta. El descarte pide confirmación y no crea una incidencia. Las demás propuestas pendientes permanecen disponibles para revisión.
-4. Al confirmar, la pantalla muestra el identificador y estado de la incidencia creada. **Abrir detalle** está deshabilitado hasta que se implemente WF-05.
+4. Al confirmar, la pantalla muestra el identificador y estado de la incidencia creada. Seleccioná **Abrir detalle** para consultar la incidencia en WF-05.
 5. El progreso indica cuántas propuestas se decidieron. Mientras queden propuestas pendientes, la solicitud sigue **En revisión**; después de decidirlas todas, el backend devuelve **Revisión finalizada**.
 6. Si no hay propuestas pendientes y la solicitud está **Ingresado**, **Análisis fallido** o **En revisión**, completá el título y la descripción, y elegí un **Tipo** del desplegable. En **Prioridad**, podés dejar **Media**, que viene seleccionada, o elegir **Alta** o **Baja**. **Registrar incidencia manual** crea una incidencia **Registrada** y finaliza la revisión. Esta opción también aparece cuando no se registraron propuestas y el estado de la solicitud permite continuar; la aplicación no presenta resultados inventados ni genera propuestas automáticamente.
 7. En **Aclaraciones**, agregá una aclaración para guardar texto, usuario y fecha. Esto no cambia el estado ni vuelve a ejecutar un análisis.
 8. Si otra sesión cambió una propuesta antes de que guardaras o decidieras, la pantalla recarga el estado del servidor y explica que la revisión cambió. Revisá los datos actuales antes de volver a editar; el cambio obsoleto no se aplica automáticamente.
 
 El acceso actual de WF-04 está limitado por el backend al Analista que registró la solicitud y conserva acceso al proyecto. Aunque el PDF contempla también al Administrador, ese rol no está autorizado por la implementación actual.
+
+## Consultar y dar seguimiento a incidencias
+
+1. Seleccioná **Incidencias** en la barra superior. El listado muestra las incidencias de los proyectos a los que tenés acceso como Analista. Podés filtrar por **Proyecto** y **Estado**, ordenar las columnas y usar **Limpiar filtros** para volver al listado completo.
+2. Seleccioná **Abrir detalle** desde una fila. También podés abrirlo desde el resultado de una propuesta confirmada en WF-04. El detalle muestra el identificador, título, tipo, estado, prioridad, responsable inicial, proyecto, solicitud de origen, descripción, resolución e historial cuando existan.
+3. Si la incidencia está **Registrada**, podés elegir **Cambiar a En curso** o **Registrar resolución** directamente. Si ya está **En curso**, seleccioná **Registrar resolución**.
+4. En **Registrar resolución**, escribí la solución aplicada, elegí el **Tipo de trabajo** y seleccioná **Guardar resolución**. La incidencia pasa a **Resuelta** y el detalle muestra la solución, quién la registró, cuándo y el evento en el historial.
+5. Una incidencia **Resuelta** no se puede reabrir desde la aplicación. Si cambió mientras estabas trabajando, la pantalla informa el conflicto y vuelve a cargar los datos actuales.
+
+El listado y el detalle están disponibles solo para Analistas y respetan el acceso a cada proyecto. Si una incidencia no existe o no está dentro de tu acceso, la aplicación no muestra el detalle.
 
 ## Resolver problemas frecuentes
 
@@ -60,6 +70,8 @@ El acceso actual de WF-04 está limitado por el backend al Analista que registr�
 | Falta un proyecto o aparece «No tenés proyectos autorizados». | Pedile al Administrador que revise tu acceso al proyecto. |
 | El listado no muestra coincidencias. | Seleccioná **Limpiar filtros**. Si sigue vacío, verificá que hayas registrado la solicitud con esa cuenta y que todavía tengas acceso al proyecto. |
 | El guardado ofrece **Reintentar**. | Seleccionalo sin cambiar los datos para repetir el mismo envío con el formulario abierto. |
+| No encontrás una incidencia. | Revisá los filtros de proyecto y estado y confirmá que conserves acceso al proyecto. |
+| No se puede cambiar el estado o guardar una resolución. | Volvé al listado y abrí de nuevo el detalle para ver el estado actualizado. Una incidencia resuelta no admite reapertura. |
 | La sesión venció. | Volvé a iniciar sesión. Si estabas guardando una solicitud, consultá **Mis solicitudes** para comprobar si quedó registrada antes de volver a cargarla. |
 
 Cuando termines, seleccioná **Cerrar sesión** en la barra superior.

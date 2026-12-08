@@ -6,14 +6,16 @@ import { safeInternalRedirect } from "./auth/navigation";
 import { AuthenticatedShell } from "./components/AuthenticatedShell";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { LoginPage } from "./pages/LoginPage";
+import { IncidenciaDetallePage } from "./pages/IncidenciaDetallePage";
+import { IncidenciasPage } from "./pages/IncidenciasPage";
 import { MisSolicitudesPage } from "./pages/MisSolicitudesPage";
 import { NuevaSolicitudPage } from "./pages/NuevaSolicitudPage";
 import { RevisionPropuestaPage } from "./pages/RevisionPropuestaPage";
 import { SolicitudDetallePage } from "./pages/SolicitudDetallePage";
 import { TemporaryPasswordPage } from "./pages/TemporaryPasswordPage";
 import {
-  DETALLE_SOLICITUD_PATH, MIS_SOLICITUDES_PATH, NUEVA_SOLICITUD_PATH,
-  REVISION_PROPUESTA_PATH,
+  DETALLE_INCIDENCIA_PATH, DETALLE_SOLICITUD_PATH, INCIDENCIAS_PATH,
+  MIS_SOLICITUDES_PATH, NUEVA_SOLICITUD_PATH, REVISION_PROPUESTA_PATH,
 } from "./solicitudes/contrato";
 
 const LEGACY_REQUESTS_PATH = "/solicitudes";
@@ -57,6 +59,8 @@ function AppRoutes() {
           <Route path={MIS_SOLICITUDES_PATH} element={<MisSolicitudesPage />} />
           <Route path={DETALLE_SOLICITUD_PATH} element={<SolicitudDetallePage />} />
           <Route path={REVISION_PROPUESTA_PATH} element={<RevisionPropuestaPage />} />
+          <Route path={INCIDENCIAS_PATH} element={<IncidenciasPage />} />
+          <Route path={DETALLE_INCIDENCIA_PATH} element={<IncidenciaDetallePage />} />
         </Route>
         <Route path="*" element={null} />
       </Route>
