@@ -64,14 +64,18 @@ La suite de backend pasó 115 casos, incluidos los de concurrencia en PostgreSQL
 
 La solicitud y su resolución siguieron accesibles después de reiniciar el contenedor. El entorno Compose también permitió iniciar sesión, consultar los dos detalles y cerrar sesión con frontend y backend en puertos distintos.
 
-## Resultados en hosting
+## Resultados en Render y Neon
 
-| Prueba | Render Free + Neon Free |
+La instancia publicada sirve la interfaz y la API bajo el mismo dominio HTTPS. El esquema de Neon quedó en `h20261208wf05 (head)` y se verificó la carga de seis cuentas ficticias y tres proyectos. [Demo publicada](https://reqflow-demo.onrender.com).
+
+| Prueba | Resultado en la demo publicada |
 | --- | --- |
-| WF-01, incluida la sesión HTTPS y el cierre | Pendiente. |
-| WF-02, incluida la recarga directa | Pendiente. |
-| WF-03, incluidas la cancelación y la persistencia tras reiniciar | Pendiente. |
-| WF-04, incluidos Groq real y la continuidad manual | Pendiente. |
-| WF-05 | Pendiente. |
+| WF-01 | Aprobados login y cierre como Analista, Administrador y Solicitante, alcance de proyectos, control de origen, cookie `Secure`, `HttpOnly` y `SameSite=Lax`, rechazo de la cuenta inactiva y cambio de contraseña temporal. |
+| WF-02 | Aprobados filtro por número, detalle, recarga directa por HTTPS, regreso con el filtro y aislamiento por rol y proyecto. |
+| WF-03 | Aprobados salida desde el diálogo sin alta, registro único al confirmar, enmascaramiento y recibo ficticio `SOL000001`. Administrador y Solicitante recibieron `403` al intentar el alta. Tras una suspensión por inactividad y un arranque en frío en Render, una sesión nueva recuperó la misma solicitud y su incidencia resuelta. |
+| WF-04 | Aprobados rechazo de análisis externo, aclaración, alta manual con revisión finalizada y restricción de acceso por rol y proyecto. Después se autorizó el análisis externo de `ReqFlow Demo` en Neon. El intento posterior sobre `SOL000003` devolvió `403 IA_DESHABILITADA` por la configuración del servicio. La prueba con Groq real en Render queda pendiente de esa activación. |
+| WF-05 | Aprobados detalle desde la revisión, cambio a **En curso**, resolución a **Resuelta**, historial, filtro del listado y restricción de acceso por rol y proyecto. |
 
-Falta acceso a ambos servicios, la URL TLS de la base de demo y el alta del servicio público. Para el caso de Groq real en hosting, también hace falta configurar su clave como secreto del servicio.
+Para habilitar Groq en esta demo, configurá `GROQ_ENABLED=true` y `GROQ_API_KEY` en **Environment** del servicio de Render y elegí **Save and deploy**. La autorización de la organización ficticia ya se verificó en Neon. [Variables de entorno de Render](https://render.com/docs/configure-environment-variables).
+
+Para la comprobación de persistencia del 9 de diciembre de 2026, `/robots.txt` devolvió la respuesta de Render para una instancia suspendida. El chequeo `/health` inició el servicio y confirmó que volvía a responder antes de abrir `SOL000001`. [Suspensión por inactividad en Render Free](https://render.com/docs/free#spinning-down-on-idle).
