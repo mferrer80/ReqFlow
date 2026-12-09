@@ -1,0 +1,13 @@
+**
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/vite.config.ts
+!frontend/tsconfig*.json
+!frontend/src/**
+!backend/requirements.txt
+!backend/app/**
+!backend/alembic.ini
+!backend/migrations/**
+**/__pycache__
+**/.env*

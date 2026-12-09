@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import os
 from datetime import datetime, timedelta
 
@@ -19,16 +20,23 @@ SEED_PASSWORD_VARIABLES = {
     "analista_inactivo": "SEED_ANALISTA_INACTIVO_PASSWORD",
     "analista_temporal": "SEED_ANALISTA_TEMPORAL_PASSWORD",
 }
+DEMO_PASSWORD_VARIABLES = {
+    "administrador": "SEED_ADMINISTRADOR_PASSWORD",
+    "solicitante": "SEED_SOLICITANTE_PASSWORD",
+}
 
 
-def required_seed_passwords(environ: dict[str, str] | None = None) -> dict[str, str]:
+def required_seed_passwords(
+    environ: dict[str, str] | None = None, *, demo: bool = False
+) -> dict[str, str]:
     values = os.environ if environ is None else environ
-    missing = [name for name in SEED_PASSWORD_VARIABLES.values() if not values.get(name, "").strip()]
+    variables = SEED_PASSWORD_VARIABLES | DEMO_PASSWORD_VARIABLES if demo else SEED_PASSWORD_VARIABLES
+    missing = [name for name in variables.values() if not values.get(name, "").strip()]
     if missing:
         raise RuntimeError("Faltan variables de contraseña para el seed: " + ", ".join(missing))
-    passwords = {key: values[name] for key, name in SEED_PASSWORD_VARIABLES.items()}
+    passwords = {key: values[name] for key, name in variables.items()}
     too_short = [
-        SEED_PASSWORD_VARIABLES[key]
+        variables[key]
         for key, password in passwords.items()
         if len(password) < settings.password_min_length
     ]
@@ -124,8 +132,10 @@ def seed_data(
     passwords: dict[str, str],
     *,
     now: datetime | None = None,
+    demo: bool = False,
+    authorize_external_ai: bool | None = None,
 ) -> None:
-    """Create demo authorization data without changing existing rows."""
+    """Create demo data, with an optional explicit change to the demo org's IA setting."""
     seed_time = now or utc_now()
     organization = db.scalar(
         select(Organizacion).where(Organizacion.nombre == "ReqFlow Demo")
@@ -139,6 +149,8 @@ def seed_data(
         )
         db.add(organization)
         db.flush()
+    if demo and authorize_external_ai is not None:
+        organization.autoriza_ia_externa = authorize_external_ai
 
     roles = {
         name: _get_or_create_role(db, name)
@@ -187,6 +199,29 @@ def seed_data(
             "projects": (),
         },
     ]
+    if demo:
+        seed_users.extend([
+            {
+                "key": "administrador",
+                "email": "administrador@ejemplo.test",
+                "name": "Eva",
+                "surname": "Administradora",
+                "active": True,
+                "temporary": False,
+                "role": "Administrador",
+                "projects": (projects[0],),
+            },
+            {
+                "key": "solicitante",
+                "email": "solicitante@ejemplo.test",
+                "name": "Fabián",
+                "surname": "Solicitante",
+                "active": True,
+                "temporary": False,
+                "role": "Solicitante",
+                "projects": (projects[0],),
+            },
+        ])
     for seed_user in seed_users:
         user = _get_or_create_user(
             db,
@@ -198,17 +233,28 @@ def seed_data(
             temporary=seed_user["temporary"],
             now=seed_time,
         )
-        _ensure_user_role(db, user, roles["Analista"], organization)
+        _ensure_user_role(db, user, roles[seed_user.get("role", "Analista")], organization)
         for project in seed_user["projects"]:
             _ensure_project_assignment(db, user, project)
     db.flush()
 
 
 def main() -> None:
-    passwords = required_seed_passwords()
+    parser = argparse.ArgumentParser(description="Carga cuentas y proyectos ficticios de ReqFlow.")
+    parser.add_argument("--demo", action="store_true", help="Incluye Administrador y Solicitante.")
+    parser.add_argument(
+        "--autorizar-ia-externa",
+        action=argparse.BooleanOptionalAction,
+        help="Cambia la autorización de IA externa de la organización ficticia.",
+    )
+    args = parser.parse_args()
+    if args.autorizar_ia_externa is not None and not args.demo:
+        parser.error("La autorización de IA externa requiere --demo.")
+
+    passwords = required_seed_passwords(demo=args.demo)
     with SessionLocal.begin() as db:
-        seed_data(db, passwords)
-    print("Seed de desarrollo completado.")
+        seed_data(db, passwords, demo=args.demo, authorize_external_ai=args.autorizar_ia_externa)
+    print("Seed de demo completado." if args.demo else "Seed de desarrollo completado.")
 
 
 if __name__ == "__main__":

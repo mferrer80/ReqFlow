@@ -1,8 +1,10 @@
 # ReqFlow IA
 
-ReqFlow IA centraliza solicitudes de soporte, errores y mejoras de distintos proyectos. Los Analistas pueden iniciar sesión, registrar solicitudes textuales en proyectos autorizados y consultar sus propios registros. El análisis con IA y la gestión de incidencias están pendientes. La creación de tareas en Jira está prevista para una segunda etapa.
+ReqFlow IA centraliza solicitudes de soporte, errores y mejoras de distintos proyectos. Los Analistas pueden registrar solicitudes textuales, consultar sus registros, revisar propuestas generadas con IA y gestionar incidencias dentro de sus proyectos autorizados. La creación de tareas en Jira está prevista para una segunda etapa.
 
 Consultá el [manual de usuario](docs/manual-de-usuario.md) y el [índice de documentación](docs/README.md).
+
+Para publicar la demo de los cinco flujos, seguí la [guía de despliegue y verificación en Render y Neon](docs/despliegue-demo.md).
 
 ## Stack inicial
 
