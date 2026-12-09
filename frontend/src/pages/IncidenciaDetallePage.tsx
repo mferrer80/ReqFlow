@@ -18,7 +18,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 
 import {
   cambiarEstadoIncidencia,
@@ -56,6 +56,7 @@ export function IncidenciaDetallePage() {
 }
 
 function DetalleIncidencia({ id }: { id: string }) {
+  const { search } = useLocation();
   const [incidencia, setIncidencia] = useState<IncidenciaDetalle | null>(null);
   const [tipos, setTipos] = useState<TipoTrabajo[]>([]);
   const [tiposCargados, setTiposCargados] = useState(false);
@@ -185,7 +186,7 @@ function DetalleIncidencia({ id }: { id: string }) {
 
   return (
     <Stack spacing={3} sx={{ minWidth: 0 }}>
-      <Button component={Link} to={INCIDENCIAS_PATH} sx={{ alignSelf: "flex-start" }}>
+      <Button component={Link} to={{ pathname: INCIDENCIAS_PATH, search }} sx={{ alignSelf: "flex-start" }}>
         Volver a incidencias
       </Button>
       <Typography variant="h4" component="h1">Detalle de incidencia</Typography>

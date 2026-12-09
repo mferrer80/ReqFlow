@@ -223,7 +223,10 @@ export function IncidenciasPage() {
                   <TableCell>
                     <Button
                       component={Link}
-                      to={generatePath(DETALLE_INCIDENCIA_PATH, { idIncidencia: incidencia.id })}
+                      to={{
+                        pathname: generatePath(DETALLE_INCIDENCIA_PATH, { idIncidencia: incidencia.id }),
+                        search: filtros.toString(),
+                      }}
                       aria-label={`Abrir detalle de ${incidencia.titulo}`}
                       size="small"
                     >

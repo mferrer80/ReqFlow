@@ -423,7 +423,6 @@ def test_envios_concurrentes_de_resolucion_con_misma_clave_crean_una_sola(
         db.add_all([estado_solicitud, estado_incidencia, estado_resuelta, tipo])
         db.flush()
         solicitud = SolicitudInicial(
-            numero=1,
             id_proyecto=proyecto.id,
             id_usuario_registrado=usuario.id,
             nombre_reportante="Ana",

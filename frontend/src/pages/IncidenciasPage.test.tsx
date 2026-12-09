@@ -60,13 +60,16 @@ afterEach(() => {
 });
 
 describe("listado de incidencias WF-05", () => {
-  it("lista incidencias, filtra en el backend y enlaza usando el ID recibido", async () => {
+  it("filtra en el backend y conserva los filtros al abrir el detalle y volver", async () => {
     const urls: string[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);
       urls.push(url);
       if (url.endsWith("/api/auth/me")) return jsonResponse(200, session);
       if (url.endsWith("/api/proyectos?soloAnalista=true")) return jsonResponse(200, proyectos);
+      if (url.endsWith("/api/incidencias/incident-1")) {
+        return jsonResponse(200, { ...incidencia, fechaUltMod: incidencia.fechaRegistro, resolucion: null, historial: [] });
+      }
       if (url.includes("/api/incidencias")) return jsonResponse(200, { incidencias: [incidencia] });
       throw new Error(`Ruta inesperada: ${url}`);
     });
@@ -86,8 +89,18 @@ describe("listado de incidencias WF-05", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Estado" }), {
       target: { value: "En curso" },
     });
-    await waitFor(() => expect(urls).toContain("/api/incidencias?proyectoId=project-2&estado=En+curso"));
+    const consultaFiltrada = "/api/incidencias?proyectoId=project-2&estado=En+curso";
+    await waitFor(() => expect(urls).toContain(consultaFiltrada));
     expect(screen.getByTestId("current-location")).toHaveTextContent("/incidencias?proyectoId=project-2&estado=En+curso");
+
+    fireEvent.click(await screen.findByRole("link", { name: "Abrir detalle de No valida factura" }));
+    expect(await screen.findByRole("heading", { name: "No valida factura" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Volver a incidencias" }));
+
+    expect(await screen.findByRole("cell", { name: "No valida factura" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Proyecto" })).toHaveValue("project-2");
+    expect(screen.getByRole("combobox", { name: "Estado" })).toHaveValue("En curso");
+    expect(urls.filter((url) => url === consultaFiltrada)).toHaveLength(2);
     expect(fetchMock.mock.calls.every(([, init]) => init?.credentials === "include")).toBe(true);
   });
 
