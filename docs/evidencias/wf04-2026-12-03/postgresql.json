@@ -1,0 +1,184 @@
+{
+    "totales": {
+        "historial": 10,
+        "propuestas": 3,
+        "incidencias": 3,
+        "solicitudes": 3
+    },
+    "historial": [
+        {
+            "fecha": "2026-12-03T16:59:53.416364-03:00",
+            "accion": "Ingreso",
+            "propuesta_id": null,
+            "solicitud_id": "8f754962-7d3d-4563-a249-af1358dd62cd",
+            "incidencia_id": null,
+            "actor_es_registrador": true
+        },
+        {
+            "fecha": "2026-12-03T16:59:53.920749-03:00",
+            "accion": "Análisis completado",
+            "propuesta_id": null,
+            "solicitud_id": "8f754962-7d3d-4563-a249-af1358dd62cd",
+            "incidencia_id": null,
+            "actor_es_registrador": true
+        },
+        {
+            "fecha": "2026-12-03T16:59:54.902855-03:00",
+            "accion": "Propuesta editada",
+            "propuesta_id": "d128c645-ed39-40c6-9780-58bc2d9fec92",
+            "solicitud_id": "8f754962-7d3d-4563-a249-af1358dd62cd",
+            "incidencia_id": null,
+            "actor_es_registrador": true
+        },
+        {
+            "fecha": "2026-12-03T16:59:55.017329-03:00",
+            "accion": "Propuesta confirmada",
+            "propuesta_id": "d128c645-ed39-40c6-9780-58bc2d9fec92",
+            "solicitud_id": "8f754962-7d3d-4563-a249-af1358dd62cd",
+            "incidencia_id": "0f5f75dd-042d-4701-b6db-bfa6f7389220",
+            "actor_es_registrador": true
+        },
+        {
+            "fecha": "2026-12-03T16:59:55.4626-03:00",
+            "accion": "Ingreso",
+            "propuesta_id": null,
+            "solicitud_id": "22488284-c6ed-4f9f-9229-78ee76dbf231",
+            "incidencia_id": null,
+            "actor_es_registrador": true
+        },
+        {
+            "fecha": "2026-12-03T16:59:55.851602-03:00",
+            "accion": "Análisis completado",
+            "propuesta_id": null,
+            "solicitud_id": "22488284-c6ed-4f9f-9229-78ee76dbf231",
+            "incidencia_id": null,
+            "actor_es_registrador": true
+        },
+        {
+            "fecha": "2026-12-03T16:59:56.681721-03:00",
+            "accion": "Propuesta confirmada",
+            "propuesta_id": "68e764e1-b79d-4e54-964e-3eed91f20295",
+            "solicitud_id": "22488284-c6ed-4f9f-9229-78ee76dbf231",
+            "incidencia_id": "fcd64bd5-3436-4f29-b1c3-4e7aafabff5b",
+            "actor_es_registrador": true
+        },
+        {
+            "fecha": "2026-12-03T16:59:56.897021-03:00",
+            "accion": "Propuesta descartada",
+            "propuesta_id": "f63e5b5a-2c57-432f-93cf-8381603d1692",
+            "solicitud_id": "22488284-c6ed-4f9f-9229-78ee76dbf231",
+            "incidencia_id": null,
+            "actor_es_registrador": true
+        },
+        {
+            "fecha": "2026-12-03T17:00:21.27325-03:00",
+            "accion": "Ingreso",
+            "propuesta_id": null,
+            "solicitud_id": "edcdb19e-ecd5-450f-af0b-3621bcca44e9",
+            "incidencia_id": null,
+            "actor_es_registrador": true
+        },
+        {
+            "fecha": "2026-12-03T17:00:21.893282-03:00",
+            "accion": "Incidencia manual registrada",
+            "propuesta_id": null,
+            "solicitud_id": "edcdb19e-ecd5-450f-af0b-3621bcca44e9",
+            "incidencia_id": "82b0cfa7-20a8-4626-8f4f-392c9192b5b3",
+            "actor_es_registrador": true
+        }
+    ],
+    "migracion": "g20261202propuesta_ia",
+    "postgresql": "16.16",
+    "propuestas": [
+        {
+            "id": "d128c645-ed39-40c6-9780-58bc2d9fec92",
+            "tipo": "Error",
+            "estado": "Confirmada",
+            "titulo": "El botón Imprimir muestra un error en el listado de pedidos",
+            "version": 3,
+            "descripcion": "Al pulsar Imprimir en el listado de pedidos de prueba, aparece un error y no se abre la vista de impresión.",
+            "solicitud_id": "8f754962-7d3d-4563-a249-af1358dd62cd"
+        },
+        {
+            "id": "68e764e1-b79d-4e54-964e-3eed91f20295",
+            "tipo": "Error",
+            "estado": "Confirmada",
+            "titulo": "Error en botón Guardar del formulario de proveedores",
+            "version": 2,
+            "descripcion": "El botón Guardar en el formulario de proveedores devuelve un aviso de error y no guarda el proveedor.",
+            "solicitud_id": "22488284-c6ed-4f9f-9229-78ee76dbf231"
+        },
+        {
+            "id": "f63e5b5a-2c57-432f-93cf-8381603d1692",
+            "tipo": "Mejora",
+            "estado": "Descartada",
+            "titulo": "Mejora: Filtro por fecha de vencimiento en pantalla de facturas",
+            "version": 2,
+            "descripcion": "Agregar un filtro por fecha de vencimiento a la pantalla de facturas para limitar el listado por un rango de fechas.",
+            "solicitud_id": "22488284-c6ed-4f9f-9229-78ee76dbf231"
+        }
+    ],
+    "incidencias": [
+        {
+            "id": "0f5f75dd-042d-4701-b6db-bfa6f7389220",
+            "tipo": "Error",
+            "estado": "Registrada",
+            "titulo": "El botón Imprimir muestra un error en el listado de pedidos",
+            "prioridad": null,
+            "descripcion": "Al pulsar Imprimir en el listado de pedidos de prueba, aparece un error y no se abre la vista de impresión.",
+            "propuesta_id": "d128c645-ed39-40c6-9780-58bc2d9fec92",
+            "solicitud_id": "8f754962-7d3d-4563-a249-af1358dd62cd",
+            "responsable_es_registrador": true
+        },
+        {
+            "id": "fcd64bd5-3436-4f29-b1c3-4e7aafabff5b",
+            "tipo": "Error",
+            "estado": "Registrada",
+            "titulo": "Error en botón Guardar del formulario de proveedores",
+            "prioridad": null,
+            "descripcion": "El botón Guardar en el formulario de proveedores devuelve un aviso de error y no guarda el proveedor.",
+            "propuesta_id": "68e764e1-b79d-4e54-964e-3eed91f20295",
+            "solicitud_id": "22488284-c6ed-4f9f-9229-78ee76dbf231",
+            "responsable_es_registrador": true
+        },
+        {
+            "id": "82b0cfa7-20a8-4626-8f4f-392c9192b5b3",
+            "tipo": "Solicitud de mejora",
+            "estado": "Registrada",
+            "titulo": "Agregar el filtro por estado en el panel de inventario",
+            "prioridad": "Baja",
+            "descripcion": "Permitir filtrar las unidades ficticias del panel de inventario por estado.",
+            "propuesta_id": null,
+            "solicitud_id": "edcdb19e-ecd5-450f-af0b-3621bcca44e9",
+            "responsable_es_registrador": true
+        }
+    ],
+    "solicitudes": [
+        {
+            "id": "8f754962-7d3d-4563-a249-af1358dd62cd",
+            "estado": "Revisión finalizada",
+            "numero": "SOL000001",
+            "proyecto": "Proyecto 2",
+            "rol_analista": true,
+            "proyecto_asignado": true
+        },
+        {
+            "id": "22488284-c6ed-4f9f-9229-78ee76dbf231",
+            "estado": "Revisión finalizada",
+            "numero": "SOL000002",
+            "proyecto": "Proyecto 2",
+            "rol_analista": true,
+            "proyecto_asignado": true
+        },
+        {
+            "id": "edcdb19e-ecd5-450f-af0b-3621bcca44e9",
+            "estado": "Revisión finalizada",
+            "numero": "SOL000003",
+            "proyecto": "Proyecto 2",
+            "rol_analista": true,
+            "proyecto_asignado": true
+        }
+    ],
+    "base_aislada": "reqflow_wf04_qa",
+    "restriccion_incidencia_por_propuesta": "UNIQUE (\"idPropuesta\")"
+}
