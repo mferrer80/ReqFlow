@@ -1,8 +1,8 @@
 # Estado de implementación de ReqFlow IA
 
-Al 30 de noviembre de 2026, `develop` contiene **WF-01 Inicio de sesión** y **WF-03 Nueva solicitud**, integrados en los PR #2 (`0dde7c8`) y #3 (`00b0994`). La rama `feature/mis-solicitudes` incorpora **WF-02 Mis solicitudes**, con listado, filtros y detalle de solicitudes propias.
+Actualizado el 13 de diciembre de 2026 tras revisar el checkout de la rama `main`, commit `a25f3ea` (`Merge branch 'develop'`). La lectura de Git previa a esta actualización documental mostró el árbol limpio y `main` sincronizada con `origin/main`. El historial contiene el commit de WF-05 `0efd753` y su integración posterior; por tanto, las referencias históricas a `feature/wf-05` describen el checkout de una verificación anterior, no el estado de la rama actual.
 
-Al 8 de diciembre de 2026, el checkout local `feature/wf-05` incluye **WF-04 Revisión de propuestas** y **WF-05 Incidencias** en backend y frontend. WF-05 agrega el listado y detalle de incidencias, cambio de estado e ingreso de resolución. Los cambios del checkout no están committeados. La prueba integral documentada de WF-04 se conserva más abajo; no hay una prueba de navegador de punta a punta de WF-05 registrada en este documento.
+**WF-01 a WF-05 están presentes en el código del checkout actual.** WF-05 incluye rutas, modelos, servicios, migración, pruebas backend, pantallas y pruebas frontend. Este documento separa la comprobación ejecutada ahora, los resultados históricos de `despliegue-demo.md` del 8 y 9 de diciembre y el último informe QA disponible en `ReqFlow_IA.pdf` (pp. 322–324). No se modificó código ni se aplicó ninguna migración durante esta revisión.
 
 ## WF-01 Inicio de sesión y proyectos
 
@@ -97,7 +97,7 @@ El listado muestra identificador, título, proyecto, estado, fecha de registro, 
 
 La resolución es única por incidencia. Las escrituras se serializan sobre la fila de incidencia; las claves de idempotencia permiten repetir la misma operación sin duplicar el evento ni la resolución. Una incidencia `Resuelta` no se puede reabrir. La interfaz permite resolver directamente desde `Registrada` o primero cambiarla a `En curso`. No se incluyen edición de título/tipo/descripción, adjuntos, derivación, JIRA ni reapertura.
 
-La migración aditiva `h20261208wf05` agrega los estados de incidencia `En curso` y `Resuelta`, el catálogo `tipoTrabajo`, la tabla `resolucion` y referencias de estado en el historial. La base local se migró a `h20261208wf05 (head)` y el seed local informó completado; esos comandos no constituyen una verificación integral de la interfaz WF-05.
+La migración aditiva `h20261208wf05` agrega los estados de incidencia `En curso` y `Resuelta`, el catálogo `tipoTrabajo`, la tabla `resolucion` y referencias de estado en el historial. En la comprobación de esta actualización, `alembic current` informó `h20261208wf05 (head)` en PostgreSQL. No se ejecutaron `upgrade`, seed ni escrituras manuales durante esta actualización documental.
 
 ## Cómo probar el recorrido local
 
@@ -127,6 +127,32 @@ docker compose exec -T backend pytest -q tests/test_wf05.py
 
 Las pruebas funcionales usan una base SQLite temporal. Las pruebas de concurrencia PostgreSQL de WF-04 y WF-05 se omiten si `REQFLOW_TEST_POSTGRES_URL` no está configurada. Para ejecutarlas, configurá esa variable con una URL de base de datos de pruebas aislada: las fixtures crean los esquemas `wf04_<UUID>` y `wf05_<UUID>` y los eliminan al terminar. No uses la base de desarrollo como destino de esas pruebas.
 
+### Comprobación de WF-05 en el checkout actual — 13 de diciembre de 2026
+
+La inspección de código confirmó el router de incidencias, el servicio transaccional, los esquemas y modelos de resolución, la migración `h20261208wf05`, las pantallas de listado y detalle, y sus pruebas. El OpenAPI servido por el backend local expone `GET /api/incidencias`, `GET /api/incidencias/{id_incidencia}`, `GET /api/tipos-trabajo`, `PATCH /api/incidencias/{id_incidencia}/estado` y `POST /api/incidencias/{id_incidencia}/resolver`. La autorización de Analista y proyecto se aplica en backend; los cambios de estado/resolución registran historial y usan claves de idempotencia.
+
+| Comprobación ejecutada | Resultado |
+| --- | --- |
+| `docker compose ps` | Backend y PostgreSQL `Up (healthy)`; frontend `Up` en `:5173` (sin healthcheck configurado). |
+| `docker compose exec -T backend alembic current` | `h20261208wf05 (head)`. Solo lectura del estado de migración. |
+| `docker compose exec -T -e REQFLOW_TEST_POSTGRES_URL= backend pytest -q -p no:cacheprovider tests/test_wf05.py -rs` | **6 passed, 1 skipped, 1 warning**. Las pruebas funcionales corrieron con SQLite en memoria; la prueba de concurrencia PostgreSQL se omitió al forzar vacía la URL de pruebas. Warning: deprecación de `anyio.abc.BlockingPortal` reportada por Starlette. |
+| `docker compose exec -T -e VITE_API_BASE_URL= frontend npm test -- src/pages/IncidenciasPage.test.tsx src/pages/IncidenciaDetallePage.test.tsx` | **4 passed**, en 2 archivos: listado/filtros/navegación y detalle, transición, resolución e historial. |
+| Consulta de `/openapi.json` desde el contenedor backend | Confirmó que las cinco rutas anteriores están registradas en la API en ejecución. |
+
+Estas pruebas funcionales no sustituyen la concurrencia sobre PostgreSQL ni un recorrido E2E en navegador. En esta revisión no se aplicaron migraciones ni seed, no se alteraron datos PostgreSQL y no se ejecutó la suite completa.
+
+### Reconciliación con los registros de demo y QA
+
+Los documentos registran cortes de ejecución diferentes; sus conteos no deben sumarse ni presentarse como una sola corrida:
+
+| Fuente y corte | Resultado documentado | Alcance / límite |
+| --- | --- | --- |
+| `despliegue-demo.md`, 8–9 de diciembre de 2026 | **115** pruebas backend y **43** frontend; build; pruebas locales con Chrome/Docker/PostgreSQL 16 y pruebas publicadas Render/Neon para WF-01 a WF-05. Para WF-05 registra listado, detalle, filtros, cambio a `En curso`, resolución a `Resuelta`, historial y acceso por proyecto. | Es evidencia histórica de esos recorridos; no confirma disponibilidad actual de Render/Neon. |
+| Último informe QA localizado en `ReqFlow_IA.pdf`, pp. 322–324 (el registro no indica fecha de ejecución) | **95 passed, 20 skipped, 1 warning** en backend; **43 passed** en frontend; build completado con advertencia de bundle de **544.97 kB**. WF-05 funcional: PASS. | 16 skips de WF-03, 3 de WF-04 y 1 de WF-05 requieren una URL PostgreSQL de pruebas aislada. El informe marcó E2E navegador y concurrencia PostgreSQL como bloqueados. |
+| Esta comprobación, 13 de diciembre de 2026 | WF-05: **6 passed, 1 skipped** en backend; **4 passed** en los tests específicos de frontend; servicios locales arriba y Alembic en `h20261208wf05 (head)`. | El único skip actual es la concurrencia PostgreSQL. No se repitió E2E de navegador, suite completa, build ni prueba en Render/Neon. |
+
+La diferencia entre los **115** casos aprobados de la guía de despliegue y los **95 aprobados + 20 omitidos** del QA corresponde a configuraciones/coberturas distintas: el QA no ejecutó los casos PostgreSQL que se omiten sin la URL aislada. Son cortes de prueba distintos; el bloqueo de navegador del QA significa que ese registro no repitió el E2E, mientras que `despliegue-demo.md` conserva un resultado histórico local y publicado. La disponibilidad actual de la demo permanece sin comprobar en este corte.
+
 El 8 de diciembre de 2026, la suite frontend pasó con **43 pruebas aprobadas** y el build de producción terminó correctamente. Vitest usó respuestas HTTP simuladas; esto no equivale a una prueba de navegador contra backend y PostgreSQL reales. Vite informó que el bundle minificado supera 500 kB.
 
 La integración de WF-01 y WF-03 en `develop` registró estos resultados.
@@ -137,7 +163,7 @@ La integración de WF-01 y WF-03 en `develop` registró estos resultados.
 
 La verificación previa del frontend de WF-04 con API simulada registró 26 pruebas aprobadas y un build exitoso. Vite avisó que el bundle supera 500 kB.
 
-La suite completa del backend registró 108 pruebas aprobadas con PostgreSQL aislado para las pruebas de concurrencia. Se verificaron además seis solicitudes ficticias contra Groq desde el endpoint de análisis. Cubrieron pedido simple, pedidos múltiples, aclaración indispensable, mensaje sin pedido, inyección de instrucciones e inyección junto a un pedido válido. Las propuestas quedaron pendientes y el análisis no creó incidencias.
+Un corte anterior de integración de WF-04 registró 108 pruebas backend aprobadas con PostgreSQL aislado y seis solicitudes ficticias a Groq. Es un resultado histórico distinto de los cortes posteriores de 115 aprobadas o 95 aprobadas + 20 omitidas; no se toma como conteo vigente ni se combina con ellos.
 
 ### Prueba integral de WF-04 del 3 de diciembre de 2026
 
@@ -169,9 +195,11 @@ La restricción única de `incidencia.idPropuesta` quedó verificada en el esque
 
 **Observación de interfaz.** Con `GROQ_ENABLED=false`, el botón **Analizar con IA** se muestra inicialmente. Tras el rechazo del backend, la interfaz oculta el botón, muestra el aviso y permite el alta manual. El recorrido se completó sin errores funcionales y la prueba solo agregó evidencia y documentación al checkout.
 
-## Pendientes del MVP
+## Pendientes de verificación del MVP
 
-- **WF-04 Revisión de propuestas.** Integración con Groq verificada desde la interfaz. Cierre pendiente de confirmación.
-- **WF-05 Incidencias.** El flujo funcional está implementado en el checkout local. Queda pendiente registrar una verificación de punta a punta en navegador con API y base de datos levantadas juntas.
+- **WF-04 Revisión de propuestas.** El flujo y una prueba integral del 3 de diciembre están documentados. El último QA localizado cubrió reglas funcionales, pero dejó bloqueadas la matriz completa de permisos en PostgreSQL, la concurrencia real y algunas verificaciones de seguridad/UI listadas en `ReqFlow_IA.pdf`.
+- **WF-05 Incidencias.** La implementación está integrada y comprobada por código, OpenAPI, migración vigente y pruebas funcionales backend/frontend. `despliegue-demo.md` conserva evidencia de E2E local y publicada del 8–9 de diciembre. El último QA localizado no pudo ejecutar E2E en navegador y omitió la prueba concurrente PostgreSQL; la corrida actual repitió pruebas funcionales y encontró el mismo límite de concurrencia. Para un cierre actual reproducible, falta ejecutar esa prueba en una base dedicada cuyo nombre incluya `test` y repetir el E2E con navegador disponible.
+- **Demo publicada.** Los resultados de Render/Neon son históricos; su disponibilidad en línea no se comprobó en esta actualización.
+- **Git.** Antes de editar este documento, `main` estaba sincronizada con `origin/main` en `a25f3ea` y sin cambios. La única modificación solicitada es este archivo documental; no se hizo commit.
 
 El [Paquete Integral de Diseño](ReqFlow_IA_Entrega_Integral.pdf) contiene los wireframes. La [Delimitación MVP Funcional](https://docs.google.com/document/d/1MRha8wcTsP_k25Wn461RadGGgFwc6xxYHWFAD0S1KFA/edit?tab=t.m5sq5hsfeyyt) fija el alcance vigente, incluida la carga exclusivamente textual para WF-03.
