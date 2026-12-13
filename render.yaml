@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: reqflow-demo
+    runtime: docker
+    plan: free
+    branch: feature/deploy-demo
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
